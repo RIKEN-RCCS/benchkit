@@ -11,43 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  sync-swc:
-    name: Sync to SWC
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Fetch protected branches
-        id: refs
-        run: |
-          set -euo pipefail
-          git fetch origin +refs/heads/develop:refs/remotes/origin/develop +refs/heads/main:refs/remotes/origin/main
-
-      - name: Prepare GitLab repository settings
-        id: gitlab-repo
-        uses: ./.github/actions/prepare-gitlab-repo
-        with:
-          gitlab-repo: ${{ secrets.GITLAB_REPO }}
-
-      - name: Push protected branches and tags to GitLab
-        env:
-          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
-          GITLAB_REPO_HOST_PATH: ${{ steps.gitlab-repo.outputs.host-path }}
-        run: |
-          set -euo pipefail
-          if [ -z "${GITLAB_TOKEN}" ] || [ -z "${GITLAB_REPO_HOST_PATH}" ]; then
-            echo "GITLAB_TOKEN and GITLAB_REPO secrets are required."
-            exit 1
-          fi
-          git remote add gitlab "https://oauth2:${GITLAB_TOKEN}@${GITLAB_REPO_HOST_PATH}"
-          git push -o ci.skip gitlab \
-            refs/remotes/origin/develop:refs/heads/develop \
-            refs/remotes/origin/main:refs/heads/main --force
-          git push -o ci.skip gitlab --tags --force
-
   sync-gitlab-com:
     name: Sync to GitLab.com
     runs-on: ubuntu-latest
