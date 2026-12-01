@@ -4,6 +4,7 @@
 `SALMON_SOURCE_COMMIT` can require a full commit SHA without changing that ref.
 Build artifacts contain the executable; the benchmark input is supplied
 separately by the application.
+The GH200 build backports the upstream OpenACC Ewald loop-bound fix to v.2.2.2.
 
 All enabled systems run TDDFT from a pre-staged, folded ground-state restart.
 GH200, DGX Spark, and Genoa share the 2×2×2 R-CCS Cloud case. Fugaku and
