@@ -20,6 +20,7 @@ RESULTS_DIR="${PWD}/results"
 BUILD_LOG_DIR="${RESULTS_DIR}/salmon_build_logs"
 AOCL_ROOT_DEFAULT="/lvs0/rccs-nghpcadu/nakamura/aocl/install"
 FJMPI_PATCH="${PWD}/programs/salmon/patches/fjmpi-topology-guard.patch"
+EWALD_PATCH="${PWD}/programs/salmon/patches/openacc-ewald-tripcounts.patch"
 
 source scripts/bk_build.sh
 
@@ -36,6 +37,11 @@ if [[ "${system}" == "Fugaku" || "${system}" == "FugakuCN" ]]; then
     echo "SALMON Fujitsu MPI topology patch does not apply to ${VERSION_TAG}" >&2
     exit 1
   fi
+fi
+
+# Backport the upstream Ewald fix to the release used with NVHPC on GH200.
+if [[ "${system}" == "RC_GH200" ]]; then
+  git apply "${EWALD_PATCH}"
 fi
 
 rm -rf "${BUILD_DIR}"
