@@ -280,7 +280,7 @@ if [ "${TEST_PETSC_DIAGNOSTICS:-complete}" != missing ]; then
     printf 'KSP_DIAGNOSTICS iterations=500 max_it=500 rtol=1e-14 reason=-3 reason_name=DIVERGED_ITS residual_l2=1 rhs_l2=2 relative_residual=0.5 benchmark_status=%s\\n' "${TEST_PETSC_STATUS:-completed_500}"
 fi
 printf 'FOM: ranks=1 ksp_iter_time_s=1.25\n'
-printf 'rt iterations 1.25 a b c\ntotal calculation time 1.25\n'
+printf 'rt iterations 1.00 1.75 1.25 0.50 0.75 1.75\ntotal calculation time 1.25\n'
 exit "${TEST_MPI_STATUS:-0}"
 """)
         self.env = {key: value for key, value in os.environ.items()
@@ -438,6 +438,22 @@ exit "${TEST_MPI_STATUS:-0}"
             self.assertNotIn(str(source), json.dumps(info))
             identities.append(restart["content_digest"])
         self.assertNotEqual(*identities)
+
+    def test_salmon_cloud_cases_emit_maximum_rt_time_from_staged_restart(self):
+        app = self.prepare_app("salmon", "salmon")
+        source = self.prepare_restart()
+        (source / "Si-3-3-3-tddft.nml").rename(source / "Si-2-2-2-tddft.nml")
+        (self.root / "bin/mpiexec").symlink_to("mpirun")
+        for system in ("RC_GH200", "RC_DGXSP", "RC_GENOA"):
+            with self.subTest(system=system):
+                passed = self.run_app(app, system)
+                self.assertEqual(passed.returncode, 0, passed.stderr)
+                result = (self.root / "results/result").read_text()
+                self.assertEqual(len(result.splitlines()), 1)
+                self.assertIn("FOM:1.75 ", result)
+                self.assertIn("FOM_version:rt_iterations_max_s_folded_restart", result)
+                self.assertIn("Exp:Si-2-2-2-tddft-default", result)
+                self.assertTrue((self.root / "salmon_run/restart").is_symlink())
 
     def test_salmon_records_collection_failure_without_stopping_mpi(self):
         app = self.prepare_app("salmon", "salmon")
