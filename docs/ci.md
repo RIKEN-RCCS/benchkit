@@ -136,13 +136,14 @@ Workflows that push to GitLab or trigger GitLab pipelines use these secrets:
 
 | Secret | Format / 形式 | Purpose / 目的 |
 |---|---|---|
-| `GITLAB_TOKEN` | GitLab token with push and pipeline API access / pushとpipeline APIに使えるGitLab token | Authenticates SWC GitLab operations and Pipeline API calls / SWC GitLabのGit操作とPipeline API呼び出しを認証する |
-| `GITLAB_REPO` | Scheme-less `host/path` such as `gitlab.example.com/group/project.git` / `gitlab.example.com/group/project.git` のようなschemeなし`host/path` | Selects the SWC GitLab project used by sync and manual CI / syncとmanual CIが使うSWC GitLab projectを指定する |
-| `GITLAB_COM_TOKEN` | GitLab.com token with push and pipeline API access / GitLab.comへのpushとpipeline APIに使えるtoken | Mirrors protected refs to GitLab.com and can run `GitLab Manual CI` when `gitlab_target=gitlab_com` / GitLab.com上の副mirrorへ保護refをmirrorし、`gitlab_target=gitlab_com`時の`GitLab Manual CI`にも使う |
+| `GITLAB_COM_DEPLOY_KEY` | SSH private deploy key with repository write access / repositoryへの書込みを許可したSSH deploy key | Synchronizes protected refs to GitLab.com / GitLab.comへの保護ref同期に使用する |
+| `GITLAB_TOKEN` | GitLab token with push and pipeline API access / pushとpipeline APIに使えるGitLab token | Used only by `GitLab Manual CI` when `gitlab_target=swc` / `gitlab_target=swc`の手動CIにのみ使用する |
+| `GITLAB_REPO` | Scheme-less `host/path` such as `gitlab.example.com/group/project.git` / schemeなしの`host/path` | Selects the SWC project for manual CI, not automatic synchronization / 手動CIのSWC projectを指定する。自動同期には使用しない |
+| `GITLAB_COM_TOKEN` | GitLab.com token with push and pipeline API access / GitLab.comへのpushとpipeline APIに使えるtoken | Used only by `GitLab Manual CI` when `gitlab_target=gitlab_com` / `gitlab_target=gitlab_com`の手動CIにのみ使用する |
 
-`GITLAB_REPO` に `https://` や `http://` は付けません。`GitLab Manual CI` と `Sync protected branches to GitLab` は同じ形式を検証して使います。
+`GITLAB_REPO` に `https://` や `http://` は付けません。この設定を使うのはSWC向けの手動CIで、自動同期とは別経路です。
 
-Do not include `https://` or `http://` in `GITLAB_REPO`. `GitLab Manual CI` and `Sync protected branches to GitLab` validate and use the same format.
+Do not include `https://` or `http://` in `GITLAB_REPO`. This setting is used by manual CI targeting SWC, separately from automatic synchronization.
 
 この検証は `.github/actions/prepare-gitlab-repo` に集約しています。
 
@@ -230,9 +231,9 @@ This path has been smoke-tested with a minimal `qws` / `MiyabiG` run through Git
 
 ## Protected Branch Synchronization / 保護ブランチ同期
 
-`Sync protected branches to GitLab` は以下へのpush時だけ動作します。
+`Sync protected branches to GitLab` は手動起動、または以下へのpushで動作します。
 
-`Sync protected branches to GitLab` runs only on pushes to:
+`Sync protected branches to GitLab` supports manual dispatch and runs on pushes to:
 
 - `develop`
 - `main`
@@ -241,9 +242,9 @@ feature branchへのpushではGitLab同期は行いません。
 
 Feature branch pushes do not trigger GitLab synchronization.
 
-この同期workflowは、`develop`、`main`、tagを`ci.skip`付きでGitLabへmirrorします。これによりGitLab側の履歴は追従しますが、GitLab CIは自動起動しません。`GITLAB_COM_TOKEN` が登録されている場合は、同じ内容を GitLab.com 上の副 mirror にも mirror します。
+この同期workflowは、`GITLAB_COM_DEPLOY_KEY`を使い、`develop`、`main`、tagを`ci.skip`付きでGitLab.comへ同期します。SWCへの自動同期は廃止済みです。残存するSWC向けmanual CI経路とは別であり、同期には`GITLAB_TOKEN`、`GITLAB_REPO`、`GITLAB_COM_TOKEN`を使用しません。
 
-The sync workflow mirrors `develop`, `main`, and tags to GitLab with `ci.skip`. This keeps GitLab history aligned without starting GitLab CI automatically. When `GITLAB_COM_TOKEN` is configured, the same refs are also mirrored to a secondary GitLab.com mirror.
+The sync workflow uses `GITLAB_COM_DEPLOY_KEY` to mirror `develop`, `main`, and tags to GitLab.com with `ci.skip`, without automatically starting GitLab CI. Automatic SWC synchronization has been retired; the remaining manual CI path to SWC is separate. Synchronization does not use `GITLAB_TOKEN`, `GITLAB_REPO`, or `GITLAB_COM_TOKEN`.
 
 `ci.skip` により GitLab CI が自動起動しないことは、保護ブランチ同期の運用で確認済みです。
 
