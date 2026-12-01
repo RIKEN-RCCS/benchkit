@@ -3,45 +3,31 @@ set -euo pipefail
 
 system="$1"
 
-REPO_URL="https://github.com/SALMON-TDDFT/SALMON2"
-REPO_DIR="SALMON2"
-VERSION_TAG="v.2.2.2"
-SOURCE_COMMIT="${SALMON_SOURCE_COMMIT:-}"
+REPO_URL="https://github.com/william-dawson/SALMON2"
+REPO_DIR="SALMON2-FugakuNEXT-CUDA"
+SOURCE_BRANCH="FugakuNEXT-CUDA"
+SOURCE_COMMIT="${SALMON_SOURCE_COMMIT:-d086929bbb12df1dfa375a0fff011cb80ea611a4}"
 BUILD_DIR="build-benchkit"
 
-# v.2.2.2 is over a year stale and predates the OpenACC tuning, Ewald
-# tripcount fix and multi-node CUDA-context fix that RIKYU needs.
-if [[ "${system}" == "RIKYU" ]]; then
-  REPO_URL="https://github.com/william-dawson/SALMON2"
-  VERSION_TAG="FugakuNEXT-v4"
-fi
 ARTIFACT_DIR="${PWD}/artifacts"
 RESULTS_DIR="${PWD}/results"
 BUILD_LOG_DIR="${RESULTS_DIR}/salmon_build_logs"
 AOCL_ROOT_DEFAULT="/lvs0/rccs-nghpcadu/nakamura/aocl/install"
 FJMPI_PATCH="${PWD}/programs/salmon/patches/fjmpi-topology-guard.patch"
-EWALD_PATCH="${PWD}/programs/salmon/patches/openacc-ewald-tripcounts.patch"
 
 source scripts/bk_build.sh
 
 mkdir -p "${ARTIFACT_DIR}"
 mkdir -p "${BUILD_LOG_DIR}"
-bk_fetch_source "${REPO_URL}" "${REPO_DIR}" "${VERSION_TAG}" "${SOURCE_COMMIT}"
+bk_fetch_source "${REPO_URL}" "${REPO_DIR}" "${SOURCE_BRANCH}" "${SOURCE_COMMIT}"
 
 cd "${REPO_DIR}"
-# Only Fugaku compiles the Fujitsu MPI path.
-if [[ "${system}" == "Fugaku" || "${system}" == "FugakuCN" ]]; then
-  if git apply --check "${FJMPI_PATCH}"; then
-    git apply "${FJMPI_PATCH}"
-  elif ! git apply --reverse --check "${FJMPI_PATCH}" >/dev/null 2>&1; then
-    echo "SALMON Fujitsu MPI topology patch does not apply to ${VERSION_TAG}" >&2
-    exit 1
-  fi
-fi
-
-# Backport the upstream Ewald fix to the release used with NVHPC on GH200.
-if [[ "${system}" == "RC_GH200" ]]; then
-  git apply "${EWALD_PATCH}"
+# All builds share this source patch; only Fugaku enables Tofu topology mapping.
+if git apply --check "${FJMPI_PATCH}"; then
+  git apply "${FJMPI_PATCH}"
+elif ! git apply --reverse --check "${FJMPI_PATCH}" >/dev/null 2>&1; then
+  echo "SALMON Fujitsu MPI topology patch does not apply to ${SOURCE_COMMIT}" >&2
+  exit 1
 fi
 
 rm -rf "${BUILD_DIR}"
@@ -96,12 +82,26 @@ case "${system}" in
       -DUSE_FJMPI=ON
     )
     ;;
-  RC_GH200)
+  RC_GH200|RC_DGXSP|RIKYU)
     if ! type module >/dev/null 2>&1; then
       source /etc/profile.d/modules.sh
     fi
     module purge
-    module load nvhpc-hpcx/26.9
+    case "${system}" in
+      RC_GH200)
+        module load nvhpc-hpcx/26.9
+        gpu_arch=cc90
+        ;;
+      RC_DGXSP)
+        module load nvhpc-hpcx/26.3
+        gpu_arch=cc120
+        ;;
+      RIKYU)
+        module load nvhpc-hpcx-cuda13/26.5
+        gpu_arch=cc100
+        ;;
+    esac
+    accel_flags="-acc=strict -gpu=${gpu_arch},managed,ptxinfo -cudalib=cublas,cusolver -cuda -Minfo=accel -DUSE_OPENACC"
     cmake_args=(
       "${common_cmake_args[@]}"
       -DCMAKE_Fortran_COMPILER=mpif90
@@ -109,33 +109,12 @@ case "${system}" in
       -DOPENMP_FLAGS=-Mnoopenmp
       -DUSE_OPENACC=ON
       -DUSE_CUDA=ON
+      -DUSE_GEMM=ON
+      -DUSE_NCCL=ON
       -DUSE_MPI_DEFAULT=ON
       -DCMAKE_SYSTEM_PROCESSOR=openacc
-      -DCMAKE_Fortran_FLAGS="-O3 -Wall -fstrict-aliasing -acc=strict -gpu=cc90,managed,ptxinfo -cudalib=cublas -cuda -Minfo=accel -DUSE_OPENACC -DUSE_CUDA"
-      -DCMAKE_C_FLAGS="-O3 -Wall -alias=ansi -acc=strict -gpu=cc90,managed,ptxinfo -cudalib=cublas -cuda -Minfo=accel -DUSE_OPENACC -DUSE_CUDA"
-      -DCMAKE_CUDA_ARCHITECTURES=90
-      -DCMAKE_CUDA_FLAGS=-arch=sm_90
-    )
-    ;;
-  RC_DGXSP)
-    if ! type module >/dev/null 2>&1; then
-      source /etc/profile.d/modules.sh
-    fi
-    module purge
-    module load nvhpc-hpcx/26.3
-    cmake_args=(
-      "${common_cmake_args[@]}"
-      -DCMAKE_Fortran_COMPILER=mpif90
-      -DCMAKE_C_COMPILER=mpicc
-      -DOPENMP_FLAGS=-Mnoopenmp
-      -DUSE_OPENACC=ON
-      -DUSE_CUDA=ON
-      -DUSE_MPI_DEFAULT=ON
-      -DCMAKE_SYSTEM_PROCESSOR=openacc
-      -DCMAKE_Fortran_FLAGS="-O3 -Wall -fstrict-aliasing -acc=strict -gpu=cc90,cc100,cc120,managed,ptxinfo -cudalib=cublas -cuda -Minfo=accel -DUSE_OPENACC -DUSE_CUDA"
-      -DCMAKE_C_FLAGS="-O3 -Wall -alias=ansi -acc=strict -gpu=cc90,cc100,cc120,managed,ptxinfo -cudalib=cublas -cuda -Minfo=accel -DUSE_OPENACC -DUSE_CUDA"
-      -DCMAKE_CUDA_ARCHITECTURES="90;100;120"
-      -DCMAKE_CUDA_FLAGS=
+      -DCMAKE_Fortran_FLAGS="-O3 -Wall -fstrict-aliasing ${accel_flags}"
+      -DCMAKE_C_FLAGS="-O3 -Wall -alias=ansi ${accel_flags}"
     )
     ;;
   RC_GENOA)
@@ -186,21 +165,6 @@ case "${system}" in
   #     -DUSE_FJMPI=OFF
   #   )
   #   ;;
-  RIKYU)
-    module purge
-    module load nvhpc-hpcx-cuda13/26.5
-    cmake_args=(
-      "${common_cmake_args[@]}"
-      -DCMAKE_Fortran_COMPILER=mpif90
-      -DCMAKE_C_COMPILER=mpicc
-      -DOPENMP_FLAGS=-Mnoopenmp
-      -DUSE_OPENACC=ON
-      -DUSE_MPI_DEFAULT=ON
-      -DCMAKE_SYSTEM_PROCESSOR=openacc
-      -DCMAKE_Fortran_FLAGS="-O3 -Wall -fstrict-aliasing -acc=strict -gpu=cc100,managed,ptxinfo -cudalib=cublas,cusolver,nccl -cuda -Minfo=accel -DUSE_OPENACC -DUSE_GEMM -DUSE_NCCL"
-      -DCMAKE_C_FLAGS="-O3 -Wall -alias=ansi -acc=strict -gpu=cc100,managed,ptxinfo -cudalib=cublas,cusolver,nccl -cuda -Minfo=accel -DUSE_OPENACC -DUSE_GEMM -DUSE_NCCL"
-    )
-    ;;
   *)
     echo "Unknown system: ${system}" >&2
     exit 1
