@@ -26,7 +26,7 @@ def test_rikyu_normal_run_reads_existing_restart_and_validates_timer(tmp_path,ti
     binary=work/'artifacts/salmon'
     binary.write_text('#!/bin/bash\nset -e\ncat > consumed.nml\n'
                       'test -L restart\ncat restart/wfn.bin > /dev/null\n'
-                      'echo "rt iterations '+timer+' seconds per run"\n'
+                      f'echo "rt iterations 10.0 {timer} 11.25 1.25 2.5 1.25"\n'
                       'echo "total calculation time"\n')
     binary.chmod(0o755)
     tools=tmp_path/'bin';tools.mkdir()
@@ -41,6 +41,12 @@ def test_rikyu_normal_run_reads_existing_restart_and_validates_timer(tmp_path,ti
     assert (result.returncode==0)==(timer=='12.5'),result.stdout+result.stderr
     text=(work/'results/result').read_text()
     if timer=='12.5':
-        assert 'orbital' in text and 'mixed' in text and text.count('12.5')==2
+        lines = text.splitlines()
+        assert len(lines) == 2
+        for line, layout in zip(lines, ('orbital', 'mixed'), strict=True):
+            fields = line.split()
+            assert 'FOM:12.5' in fields
+            assert 'FOM_version:rt_iterations_max_s_folded_restart' in fields
+            assert f'Exp:Si-3-3-3-tddft-{layout}' in fields
     else:assert not text
     assert (source/'restart/wfn.bin').read_text()=='input wfn'
