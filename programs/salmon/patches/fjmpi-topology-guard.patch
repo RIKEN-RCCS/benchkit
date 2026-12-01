@@ -1,14 +1,14 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -43,6 +43,7 @@ option_set(USE_SCALAPACK "Use ScaLAPACK Library"   OFF)
+@@ -34,6 +34,7 @@ option_set(USE_SCALAPACK "Use ScaLAPACK Library"   OFF)
  option_set(USE_EIGENEXA  "Use EigenExa Library"    OFF)
  option_set(USE_LIBXC     "Use Libxc library"       OFF)
  option_set(USE_FFTW      "Use FFTW library"        OFF)
 +option_set(USE_FJMPI     "Use FUJITSU MPI"         OFF)
+ option(USE_HSE "Enable native CPU HSE (dependencies are prepared automatically)" OFF)
  
- ## Optimization for stencil compitations
- option_set(USE_OPT_ARRAY_PADDING           "Enable array padding for the stencil"          ON)
+ ## OpenACC/CUDA GPU libraries (only meaningful when USE_OPENACC is on)
 diff --git a/src/config.h.in b/src/config.h.in
 --- a/src/config.h.in
 +++ b/src/config.h.in
@@ -19,7 +19,7 @@ diff --git a/src/config.h.in b/src/config.h.in
 +#cmakedefine USE_FJMPI
  #cmakedefine USE_SCALAPACK
  #cmakedefine USE_EIGENEXA
- #cmakedefine USE_LIBXC
+ #cmakedefine USE_HSE
 diff --git a/src/parallel/init_communicator.f90 b/src/parallel/init_communicator.f90
 --- a/src/parallel/init_communicator.f90
 +++ b/src/parallel/init_communicator.f90
