@@ -78,7 +78,10 @@ def parse_evidence(raw):
 
 
 def validate_evidence(value):
-    _fields(value, ('version', 'source', 'record_id', 'project', 'pipeline_id', 'observed_at', 'pipelines', 'jobs'))
+    _fields(value, ('version', 'source', 'record_id', 'project', 'pipeline_id', 'observed_at', 'pipelines', 'jobs'), ('basis',))
+    basis = value.get('basis', 'direct_observation')
+    _choice(basis, ('direct_observation', 'saved_record_review'))
+    reviewed = basis == 'saved_record_review'
     if type(value['version']) is not int or value['version'] != 1:
         raise ValueError('Unsupported evidence version')
     _choice(value['source'], ('manual', 'runner'))
@@ -93,7 +96,7 @@ def validate_evidence(value):
     for pipeline in value['pipelines']:
         _fields(pipeline, ('project', 'id', 'parent', 'status'))
         key = (_project(pipeline['project']), _id(pipeline['id']))
-        _choice(pipeline['status'], STATUSES)
+        _choice(pipeline['status'], STATUSES | {'unknown'} if reviewed else STATUSES)
         parent = pipeline['parent']
         if parent is not None:
             _fields(parent, ('project', 'id'))
@@ -118,8 +121,9 @@ def validate_evidence(value):
         if key in jobs or (project, _id(job['pipeline_id'])) not in graph:
             raise ValueError('Duplicate or unlinked job')
         jobs.add(key)
-        _text(job['name'])
-        _text(job['stage'])
+        for field in ('name', 'stage'):
+            if job[field] is not None or not reviewed:
+                _text(job[field])
         _choice(job['phase'], PHASES)
         _choice(job['status'], STATUSES)
         compute = job['compute']
@@ -133,7 +137,9 @@ def validate_evidence(value):
             if compute['exit_code'] is not None and (type(compute['exit_code']) is not int or not -(2**31) <= compute['exit_code'] < 2**31):
                 raise ValueError('Invalid exit evidence')
             _choice(compute['source'], ('execution_record', 'runner_record', 'scheduler_record'))
-            if _time(compute['observed_at']) > observed:
+            if compute['observed_at'] is None and not reviewed:
+                raise ValueError('Compute observation time required')
+            if compute['observed_at'] is not None and _time(compute['observed_at']) > observed:
                 raise ValueError('Compute observation follows snapshot')
             if compute['started'] is False and compute['status'] in ('running', 'completed'):
                 raise ValueError('Contradictory start evidence')
@@ -145,7 +151,7 @@ def validate_evidence(value):
     normalized = json.loads(json.dumps(value, allow_nan=False))
     normalized['observed_at'] = observed
     for job in normalized['jobs']:
-        if job['compute'] is not None:
+        if job['compute'] is not None and job['compute']['observed_at'] is not None:
             job['compute']['observed_at'] = _time(job['compute']['observed_at'])
     normalized['pipelines'].sort(key=lambda item: (item['project'], item['id']))
     normalized['jobs'].sort(key=lambda item: (item['project'], item['id']))
@@ -174,6 +180,11 @@ def _envelope(raw):
             'imported_at': _time(value['imported_at'])}
 
 
+def _priority(observation):
+    # Reviewing an old record later must not replace a direct observation.
+    return (observation.get('basis') != 'saved_record_review', observation['observed_at'])
+
+
 class ExecutionEvidenceStore:
     """Store immutable observations in existing encrypted metadata namespaces."""
 
@@ -200,7 +211,7 @@ class ExecutionEvidenceStore:
             envelope = json.dumps({'observation': evidence, 'imported_at': datetime.now(timezone.utc).isoformat()}, sort_keys=True)
             conn.execute('INSERT INTO cx_values(namespace,key,value) VALUES(?,?,?)', (HISTORY, history_key, envelope))
             current = conn.execute('SELECT value FROM cx_values WHERE namespace=? AND key=?', (CURRENT, key)).fetchone()
-            if not current or _envelope(current[0])['observation']['observed_at'] < evidence['observed_at']:
+            if not current or _priority(_envelope(current[0])['observation']) < _priority(evidence):
                 conn.execute('INSERT INTO cx_values(namespace,key,value) VALUES(?,?,?) ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value', (CURRENT, key, envelope))
         return True
 
@@ -245,7 +256,7 @@ def presentation(envelope):
     evidence = envelope['observation']
     root = next(p for p in evidence['pipelines'] if (p['project'], p['id']) == (evidence['project'], evidence['pipeline_id']))
     outstanding = [j for j in evidence['jobs'] if j['status'] not in ('success', 'skipped')]
-    stages = list(dict.fromkeys(f"{j['stage']}: {j['status']}" for j in outstanding))
+    stages = list(dict.fromkeys(f"{j['stage'] or 'Stage unknown'}: {j['status']}" for j in outstanding))
     stage_label = ', '.join(stages[:3]) or ('No unfinished job recorded' if evidence['jobs'] else 'Job stages unknown')
     if len(stages) > 3:
         stage_label += f' (+{len(stages) - 3} stages)'
@@ -253,6 +264,7 @@ def presentation(envelope):
         if (p['project'], p['id']) != (root['project'], root['id']) and p['status'] not in ('success', 'skipped')]
     return {
         'status': root['status'], 'observed_at': evidence['observed_at'],
+        'saved_record_review': evidence.get('basis') == 'saved_record_review',
         'stages': stage_label,
         'children': ', '.join(child_states[:3]) + (f' (+{len(child_states) - 3})' if len(child_states) > 3 else ''),
         'observation': evidence, 'imported_at': envelope['imported_at'],

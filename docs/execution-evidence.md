@@ -53,6 +53,22 @@ the listed facts from saved pipeline/job observations and execution or Runner
 records. It must not fill gaps from a Result's absence or a job's name.
 Automatic collection and raw-artifact adapters are not part of this feature.
 
+For an explicitly reviewed historical record, optional `basis` can be
+`saved_record_review` (default: `direct_observation`). In this mode `observed_at`
+is the time the saved records were reviewed, not the original API retrieval or
+computation time. The UI labels it as a review. Pipeline status may be `unknown`,
+job name/stage may be `null`, and compute `observed_at` may be `null` when those
+facts were not retained. Compute state, start and exit consistency rules still
+apply. Do not infer pipeline success from successful jobs or reuse the review
+time as an unknown historical compute observation time. This is an additive
+input format change; encrypted storage and schema are unchanged.
+Direct observations take precedence over saved-record reviews for the current
+snapshot, regardless of review time. Reviews still remain in observation history.
+Import reviews only after selecting a reader that supports this format. Older
+strict readers cannot display review entries; unchanged database schema does
+not make these observations readable by an older application. Preserve a
+compatible reader when restoring or rolling back after review import.
+
 ```json
 {
   "version": 1,
@@ -129,8 +145,9 @@ enclosing observation.
 
 Import uses one transaction for history binding, immutable observation insertion
 and latest-observation update. Re-importing the same observation is idempotent.
-Different content at the same observation time is rejected. Older observations
-are retained but do not replace the latest observation. Existing encrypted
+Different content at the same observation time is rejected. Within the same
+observation basis, older observations are retained but do not replace the latest.
+Direct observations take precedence over reviews as described above. Existing encrypted
 metadata backups include both current and historical evidence automatically.
 
 Runs reads only a bounded page of local evidence in a single read connection;

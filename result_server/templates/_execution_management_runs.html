@@ -109,10 +109,10 @@
                     <td><span title="{{ run.status }}">{{ run.decision_label }}</span>
                         {% if run.pipeline_id != '-' %}
                         {% if run.evidence %}
-                        <span class="trigger-run-subline">CI observed: {{ run.evidence.status }}</span>
+                        <span class="trigger-run-subline">{{ 'CI recorded' if run.evidence.saved_record_review else 'CI observed' }}: {{ run.evidence.status }}</span>
                         {% if run.evidence.children %}<span class="trigger-run-subline">Child pipelines: {{ run.evidence.children }}</span>{% endif %}
                         <span class="trigger-run-subline">{{ run.evidence.stages }}</span>
-                        <span class="trigger-run-subline">{{ run.evidence.observed_at }}</span>
+                        <span class="trigger-run-subline">{% if run.evidence.saved_record_review %}Reviewed: {% endif %}{{ run.evidence.observed_at }}</span>
                         {% else %}<span class="trigger-run-subline">CI: {{ run.ci_status }} / {{ run.evidence_label }}</span>{% endif %}
                         <a class="trigger-run-subline" href="{{ run.evidence_url }}">Execution evidence</a>
                         {% endif %}
