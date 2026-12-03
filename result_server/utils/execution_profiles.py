@@ -2307,12 +2307,20 @@ class ExecutionProfileStore:
 
     def list_execution_history_records(
         self, *, limit=80, offset=0, profile_id="", trigger_id="", status="",
-        since="", until="", source="", record_id=None,
+        since="", until="", source="", record_id=None, before=None,
     ) -> list[dict[str, Any]]:
         """Read a stable page across the two existing execution record tables."""
         self.migrate()
         conditions = []
         params = []
+        if before is not None:
+            if (not isinstance(before, (tuple, list)) or len(before) != 3
+                    or not isinstance(before[0], str) or len(before[0]) > 64
+                    or type(before[1]) is not int or before[1] <= 0
+                    or before[2] not in ('manual', 'runner')):
+                raise ValueError('Invalid history cursor')
+            conditions.append('(created_at, id, history_source) < (?, ?, ?)')
+            params.extend(before)
         for column, value in (
             ("profile_id", profile_id), ("trigger_id", trigger_id),
             ("status", status), ("history_source", source), ("id", record_id),

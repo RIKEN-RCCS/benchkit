@@ -108,6 +108,7 @@
                     </td>
                     <td><span title="{{ run.status }}">{{ run.decision_label }}</span>
                         {% if run.pipeline_id != '-' %}
+                        {% if run.tracking %}<span class="trigger-run-subline">GitLab read: {{ run.tracking.error if run.tracking.error else 'OK' }} / {{ run.tracking.checked_at }}</span>{% endif %}
                         {% if run.evidence %}
                         <span class="trigger-run-subline">{{ 'CI recorded' if run.evidence.saved_record_review else 'CI observed' }}: {{ run.evidence.status }}</span>
                         {% if run.evidence.children %}<span class="trigger-run-subline">Child pipelines: {{ run.evidence.children }}</span>{% endif %}

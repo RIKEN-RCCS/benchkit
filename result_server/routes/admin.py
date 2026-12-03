@@ -401,17 +401,21 @@ def _attach_execution_evidence(summaries):
     from utils.encrypted_sqlite import EncryptedDatabaseError
     persistence = current_app.extensions.get('cx_persistence')
     values = {}
+    tracking = {}
     available = persistence is not None
     if available and os.path.abspath(current_app.config['EXECUTION_PROFILE_DB_PATH']) != str(persistence.path):
         available = False
     if available and summaries:
         try:
             values = ExecutionEvidenceStore(persistence).current(summaries)
+            from utils.execution_tracking import TrackingStore
+            tracking = TrackingStore(persistence).statuses(summaries)
         except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, EncryptedDatabaseError):
             available = False
     for summary in summaries:
         envelope = values.get(f"{summary['source']}:{summary['record_id']}") if available else None
         summary['evidence'] = presentation(envelope) if envelope else None
+        summary['tracking'] = tracking.get(f"{summary['source']}:{summary['record_id']}")
         summary['evidence_label'] = 'No execution evidence imported' if available else 'Execution evidence unavailable'
         summary['evidence_url'] = url_for('admin.execution_history_evidence',
             source=summary['source'], record_id=summary['record_id'])
