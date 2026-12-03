@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Report pipeline failures without printing commands or fixture contents.
+trap 'printf "SBD NCU profile test failed: line=%s status=%s pipeline_statuses=%s\n" "$LINENO" "$?" "${PIPESTATUS[*]}" >&2' ERR
+
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_DIR=$(cd "${SCRIPT_DIR}/../.." && pwd)
 
