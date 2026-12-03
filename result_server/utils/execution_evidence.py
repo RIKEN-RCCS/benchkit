@@ -115,7 +115,8 @@ def validate_evidence(value):
             key = graph[key]
     jobs = set()
     for job in value['jobs']:
-        _fields(job, ('project', 'pipeline_id', 'id', 'name', 'stage', 'phase', 'status', 'compute'))
+        _fields(job, ('project', 'pipeline_id', 'id', 'name', 'stage', 'phase', 'status', 'compute'),
+                ('computations', 'compute_error'))
         project = _project(job['project'])
         key = (project, _id(job['id']))
         if key in jobs or (project, _id(job['pipeline_id'])) not in graph:
@@ -126,11 +127,19 @@ def validate_evidence(value):
                 _text(job[field])
         _choice(job['phase'], PHASES)
         _choice(job['status'], STATUSES)
-        compute = job['compute']
-        if compute is not None:
+        if 'compute_error' in job:
+            _choice(job['compute_error'], ('http_401', 'http_403', 'http_404', 'artifact_limit',
+                'artifact_invalid', 'connection_failed', 'collection_timeout', 'credential_echo'))
+        records = job.get('computations', [])
+        if not isinstance(records, list) or len(records) > 64 or records and job['compute'] is not None:
+            raise ValueError('Invalid compute record count')
+        for compute in records or [job['compute']]:
+            if compute is None:
+                continue
             _fields(compute, ('scheduler', 'job_id', 'started', 'status', 'exit_code', 'source', 'observed_at'))
             _text(compute['scheduler'], 64)
-            _text(compute['job_id'], 128)
+            if compute['job_id'] is not None:
+                _text(compute['job_id'], 128)
             if compute['started'] is not None and type(compute['started']) is not bool:
                 raise ValueError('Invalid start evidence')
             _choice(compute['status'], COMPUTE_STATUSES)
@@ -151,8 +160,9 @@ def validate_evidence(value):
     normalized = json.loads(json.dumps(value, allow_nan=False))
     normalized['observed_at'] = observed
     for job in normalized['jobs']:
-        if job['compute'] is not None and job['compute']['observed_at'] is not None:
-            job['compute']['observed_at'] = _time(job['compute']['observed_at'])
+        for compute in job.get('computations', []) or [job['compute']]:
+            if compute is not None and compute['observed_at'] is not None:
+                compute['observed_at'] = _time(compute['observed_at'])
     normalized['pipelines'].sort(key=lambda item: (item['project'], item['id']))
     normalized['jobs'].sort(key=lambda item: (item['project'], item['id']))
     if len(json.dumps(normalized).encode()) > MAX_BYTES:
@@ -199,20 +209,24 @@ class ExecutionEvidenceStore:
         key = _key(evidence['source'], evidence['record_id'])
         history_key = key + ':' + evidence['observed_at']
         with self.persistence.transaction() as conn:
-            profiles = ExecutionProfileStore(str(self.persistence.path), key_file=self.persistence.storage.key_file)
-            runs = list_execution_history(profiles, source=evidence['source'], record_id=evidence['record_id'], limit=1)
-            if not runs or not matches(evidence, summarize_execution_history(runs[0])):
-                raise ValueError('Evidence does not match a recorded submission')
-            prior = conn.execute('SELECT value FROM cx_values WHERE namespace=? AND key=?', (HISTORY, history_key)).fetchone()
-            if prior:
-                if _envelope(prior[0])['observation'] != evidence:
-                    raise ValueError('Conflicting observation at the same time')
-                return False
-            envelope = json.dumps({'observation': evidence, 'imported_at': datetime.now(timezone.utc).isoformat()}, sort_keys=True)
-            conn.execute('INSERT INTO cx_values(namespace,key,value) VALUES(?,?,?)', (HISTORY, history_key, envelope))
-            current = conn.execute('SELECT value FROM cx_values WHERE namespace=? AND key=?', (CURRENT, key)).fetchone()
-            if not current or _priority(_envelope(current[0])['observation']) < _priority(evidence):
-                conn.execute('INSERT INTO cx_values(namespace,key,value) VALUES(?,?,?) ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value', (CURRENT, key, envelope))
+            return self._import(conn, evidence, key, history_key)
+
+    def _import(self, conn, evidence, key, history_key):
+        """Shared transaction for automatic observation and collection status."""
+        profiles = ExecutionProfileStore(str(self.persistence.path), key_file=self.persistence.storage.key_file)
+        runs = list_execution_history(profiles, source=evidence['source'], record_id=evidence['record_id'], limit=1)
+        if not runs or not matches(evidence, summarize_execution_history(runs[0])):
+            raise ValueError('Evidence does not match a recorded submission')
+        prior = conn.execute('SELECT value FROM cx_values WHERE namespace=? AND key=?', (HISTORY, history_key)).fetchone()
+        if prior:
+            if _envelope(prior[0])['observation'] != evidence:
+                raise ValueError('Conflicting observation at the same time')
+            return False
+        envelope = json.dumps({'observation': evidence, 'imported_at': datetime.now(timezone.utc).isoformat()}, sort_keys=True)
+        conn.execute('INSERT INTO cx_values(namespace,key,value) VALUES(?,?,?)', (HISTORY, history_key, envelope))
+        current = conn.execute('SELECT value FROM cx_values WHERE namespace=? AND key=?', (CURRENT, key)).fetchone()
+        if not current or _priority(_envelope(current[0])['observation']) < _priority(evidence):
+            conn.execute('INSERT INTO cx_values(namespace,key,value) VALUES(?,?,?) ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value', (CURRENT, key, envelope))
         return True
 
     def current(self, summaries):

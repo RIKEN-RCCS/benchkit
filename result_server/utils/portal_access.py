@@ -66,7 +66,7 @@ OPERATOR_ENDPOINTS = frozenset({
     "results.usage_report",
 })
 RUNNER_API_ENDPOINT_PREFIXES = ("api.",)
-COLLECTOR_API_ENDPOINT_PREFIXES = ("runner_observation_ingest.",)
+COLLECTOR_API_ENDPOINT_PREFIXES = ("runner_observation_ingest.", "execution_tracking.")
 PUBLIC_ENDPOINT_PREFIXES = ("security_metadata",)
 PUBLIC_PORTAL_ALLOWED_ACCESS_CLASSES = frozenset(
     {

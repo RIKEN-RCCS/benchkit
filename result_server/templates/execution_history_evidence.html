@@ -13,6 +13,7 @@
 <dt>Submission</dt><dd>{{ run.decision_label }}</dd>
 <dt>Project</dt><dd>{{ run.gitlab_project }}</dd>
 <dt>Pipeline</dt><dd>{% if run.pipeline_url %}<a href="{{ run.pipeline_url }}" target="_blank" rel="noopener noreferrer">#{{ run.pipeline_id }}</a>{% else %}Unknown{% endif %}</dd>
+{% if run.tracking %}<dt>Last GitLab read</dt><dd>{{ run.tracking.checked_at }} / {{ run.tracking.error if run.tracking.error else 'OK' }}</dd>{% endif %}
 </dl>
 {% if run.evidence %}
 <dl class="evidence-meta">
@@ -31,9 +32,11 @@
 <div class="table-wrap"><table class="evidence-table">
 <thead><tr><th>Job / Stage</th><th>GitLab</th><th>Compute job</th><th>Started / State / Exit</th><th>Evidence</th></tr></thead><tbody>
 {% for j in run.evidence.observation.jobs %}
+{% for compute in (j.computations if j.computations else [j.compute]) %}
 <tr><td><a href="https://{{ j.project }}/-/jobs/{{ j.id }}" target="_blank" rel="noopener noreferrer">{{ j.name if j.name is not none else ('Job #' ~ j.id) }}</a><br>{{ j.stage if j.stage is not none else 'Stage unknown' }} / {{ j.phase }}</td><td>{{ j.status }}<br>Pipeline #{{ j.pipeline_id }}</td>
-{% if j.compute %}<td>{{ j.compute.scheduler }} / {{ j.compute.job_id }}</td><td>{{ 'Unknown' if j.compute.started is none else ('Yes' if j.compute.started else 'No') }} / {{ j.compute.status }} / {{ 'Unknown' if j.compute.exit_code is none else j.compute.exit_code }}</td><td>{{ j.compute.source }}<br>{{ j.compute.observed_at if j.compute.observed_at is not none else 'Observation time unknown' }}</td>
-{% else %}<td>Unknown</td><td>Unknown / Unknown / Unknown</td><td>No compute evidence imported</td>{% endif %}</tr>
+{% if compute %}<td>{{ compute.scheduler }} / {{ compute.job_id if compute.job_id is not none else 'Unknown' }}</td><td>{{ 'Unknown' if compute.started is none else ('Yes' if compute.started else 'No') }} / {{ compute.status }} / {{ 'Unknown' if compute.exit_code is none else compute.exit_code }}</td><td>{{ compute.source }}<br>{{ compute.observed_at if compute.observed_at is not none else 'Observation time unknown' }}{% if j.compute_error %}<br>{{ j.compute_error }}{% endif %}</td>
+{% else %}<td>Unknown</td><td>Unknown / Unknown / Unknown</td><td>{{ j.compute_error if j.compute_error else 'No compute evidence imported' }}</td>{% endif %}</tr>
+{% endfor %}
 {% else %}<tr><td colspan="5">No job evidence imported</td></tr>{% endfor %}
 </tbody></table></div>
 <h3>Recent Observations</h3>
