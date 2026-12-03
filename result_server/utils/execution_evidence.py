@@ -158,6 +158,7 @@ def validate_evidence(value):
                 raise ValueError('Exit evidence requires a recorded start')
     # Copy the input: callers cannot mutate the stored observation through aliases.
     normalized = json.loads(json.dumps(value, allow_nan=False))
+    normalized['basis'] = basis
     normalized['observed_at'] = observed
     for job in normalized['jobs']:
         for compute in job.get('computations', []) or [job['compute']]:

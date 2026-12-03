@@ -9,7 +9,48 @@ import pytest
 from test_execution_evidence import bound, observation, summaries
 from test_cx_persistence import storage
 from test_execution_profiles import _admin_app, _cleanup, _login_admin, _login_user
-from utils.execution_evidence import validate_evidence, presentation
+from utils.execution_evidence import validate_evidence, presentation, CURRENT, HISTORY
+
+
+@pytest.mark.parametrize('explicit_first', [True, False])
+def test_default_basis_reimport_is_idempotent(bound, explicit_first):
+    profiles, store, implicit = bound
+    original = copy.deepcopy(implicit)
+    explicit = copy.deepcopy(implicit)
+    explicit['basis'] = 'direct_observation'
+    first, second = (explicit, implicit) if explicit_first else (implicit, explicit)
+    assert store.import_observation(first)
+    assert not store.import_observation(second)
+    assert implicit == original
+    shown = next(iter(store.current(summaries(profiles)).values()))['observation']
+    assert shown['basis'] == 'direct_observation'
+    assert len(store.observations(summaries(profiles)[0])) == 1
+
+
+def test_legacy_omitted_basis_reimport_preserves_stored_envelopes(bound):
+    profiles, store, data = bound
+    assert store.import_observation(data)
+    with store.persistence.transaction() as conn:
+        rows = conn.execute('SELECT namespace,key,value FROM cx_values WHERE namespace IN (?,?)',
+            (CURRENT, HISTORY)).fetchall()
+        for namespace, key, raw in rows:
+            envelope = json.loads(raw)
+            envelope['observation'].pop('basis', None)
+            conn.execute('UPDATE cx_values SET value=? WHERE namespace=? AND key=?',
+                (json.dumps(envelope), namespace, key))
+        before = conn.execute('SELECT namespace,key,value FROM cx_values WHERE namespace IN (?,?) ORDER BY namespace,key',
+            (CURRENT, HISTORY)).fetchall()
+    explicit = copy.deepcopy(data)
+    explicit['basis'] = 'direct_observation'
+    assert not store.import_observation(explicit)
+    assert not store.import_observation(data)
+    shown = next(iter(store.current(summaries(profiles)).values()))['observation']
+    assert shown['basis'] == 'direct_observation'
+    assert len(store.observations(summaries(profiles)[0])) == 1
+    with store.persistence._connect(readonly=True) as conn:
+        after = conn.execute('SELECT namespace,key,value FROM cx_values WHERE namespace IN (?,?) ORDER BY namespace,key',
+            (CURRENT, HISTORY)).fetchall()
+    assert before == after
 
 
 def review(value):
