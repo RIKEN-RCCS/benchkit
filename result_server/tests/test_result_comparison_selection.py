@@ -32,6 +32,8 @@ def test_scope_is_bound_to_login_visibility_and_current_affiliations(client, app
     private = scope(client.get('/results/confidential'))
     assert public != private
     app.config['USER_STORE'] = StaticAffiliationUserStore({'user@example.com': ['changed']})
+    assert client.get('/results/confidential').status_code == 401
+    _login_session(client, 'user@example.com', ['changed'])
     assert scope(client.get('/results/confidential')) != private
     assert 'user@example.com' not in client.get('/results/confidential').text.split('data-scope=')[1].split('>')[0]
     with client.session_transaction() as session:

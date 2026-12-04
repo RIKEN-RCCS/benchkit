@@ -141,6 +141,8 @@ def _authenticate_dev(client):
     with client.session_transaction() as sess:
         sess["authenticated"] = True
         sess["user_email"] = "dev@example.test"
+        from test_support import authorize_test_session
+        authorize_test_session(client.application, sess)
 
 
 def test_public_reuse_url_filter_rejects_internal_hostnames():

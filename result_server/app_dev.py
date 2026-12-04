@@ -101,10 +101,12 @@ class _StubUserStore:
         self._invitations = {}
 
     def create_user(self, email, totp_secret, affiliations):
+        import secrets
         self._users[email] = {
             "email": email,
             "totp_secret": totp_secret,
             "affiliations": list(affiliations),
+            "session_generation": secrets.token_urlsafe(32),
         }
 
     def get_user(self, email):
@@ -117,8 +119,10 @@ class _StubUserStore:
         return list(self._users.values())
 
     def update_affiliations(self, email, affiliations):
+        import secrets
         if email in self._users:
             self._users[email]["affiliations"] = list(affiliations)
+            self._users[email]["session_generation"] = secrets.token_urlsafe(32)
             return True
         return False
 
@@ -130,8 +134,10 @@ class _StubUserStore:
         return user["affiliations"] if user else ["dev", "admin"]
 
     def clear_totp_secret(self, email):
+        import secrets
         if email in self._users:
             self._users[email]["totp_secret"] = ""
+            self._users[email]["session_generation"] = secrets.token_urlsafe(32)
             return True
         return False
 
@@ -210,6 +216,8 @@ def create_dev_app(base_dir):
         PORTAL_VERSION=portal_version_info(),
     )
     Session(app)
+    from utils.session_authorization import register_session_authorization
+    register_session_authorization(app)
     configure_audit_logging(app)
 
     @app.errorhandler(413)

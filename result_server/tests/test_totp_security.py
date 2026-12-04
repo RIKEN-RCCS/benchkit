@@ -483,6 +483,8 @@ class TestAdminSelfDeletePrevention:
                 sess["authenticated"] = True
                 sess["user_email"] = "admin@test.com"
                 sess["user_affiliations"] = ["admin"]
+                from test_support import authorize_test_session
+                authorize_test_session(app, sess)
 
             resp = client.post("/admin/users/admin@test.com/delete", follow_redirects=True)
             assert resp.status_code == 200
@@ -496,6 +498,8 @@ class TestAdminSelfDeletePrevention:
                 sess["authenticated"] = True
                 sess["user_email"] = "admin@test.com"
                 sess["user_affiliations"] = ["admin"]
+                from test_support import authorize_test_session
+                authorize_test_session(app, sess)
 
             resp = client.post("/admin/users/user@test.com/delete", follow_redirects=True)
             assert resp.status_code == 200

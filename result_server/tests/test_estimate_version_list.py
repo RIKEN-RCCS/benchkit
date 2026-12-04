@@ -78,6 +78,8 @@ def client(app):
     client = app.test_client()
     with client.session_transaction() as state:
         state.update(authenticated=True, user_email="reader@example.com")
+        from test_support import authorize_test_session
+        authorize_test_session(client.application, state)
     return client
 
 
@@ -87,6 +89,8 @@ def test_default_differences_unknowns_and_matching(app):
     write(app, 3, version=None)
     with app.test_request_context():
         session.update(authenticated=True, user_email="reader@example.com")
+        from test_support import authorize_test_session
+        authorize_test_session(app, session)
         context = listing.build_version_check_list(app.config["ESTIMATED_DIR"], app.config)
     assert context["counts"] == {"different": 1, "unknown": 1, "same": 1}
     assert len(context["rows"]) == 1 and context["rows"][0]["differences"] == 1
@@ -177,6 +181,8 @@ def test_ref_is_pinned_even_when_configured_ref_moves(app, monkeypatch):
     monkeypatch.setattr(listing, "read_estimation_version_reference", resolve)
     with app.test_request_context():
         session.update(authenticated=True, user_email="reader@example.com")
+        from test_support import authorize_test_session
+        authorize_test_session(app, session)
         context = listing.build_version_check_list(app.config["ESTIMATED_DIR"], app.config)
     assert len(calls) == 1 and context["reference"]["commit"] == commit
     assert len(context["rows"]) == 2 and context["counts"]["different"] == 2

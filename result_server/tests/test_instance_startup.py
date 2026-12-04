@@ -37,6 +37,41 @@ assert not list(Path(os.environ["CASE_ROOT"]).iterdir())
 ''')
 
 
+@pytest.mark.parametrize('revoked', ['main', 'dev1', 'dev2'])
+def test_factory_revocation_is_environment_local(tmp_path, revoked):
+    run_isolated(tmp_path, '''
+import os
+from unittest.mock import patch
+import fakeredis
+from app import create_instance_app
+from test_support import authorize_test_session
+redis = fakeredis.FakeRedis(decode_responses=True)
+clients, users, urls = {}, {}, {}
+with patch("redis.from_url", return_value=redis):
+    for name, prefix in (("main", ""), ("dev1", "/dev"), ("dev2", "/dev2")):
+        os.environ["RESULT_SERVER_INSTANCE"] = name
+        application = create_instance_app("console")
+        users[name] = application.config["USER_STORE"]
+        users[name].create_user("synthetic@example.invalid", "synthetic-secret", ["admin"])
+        clients[name] = application.test_client()
+        with clients[name].session_transaction() as session:
+            session.update(authenticated=True, user_email="synthetic@example.invalid", user_affiliations=["admin"])
+            authorize_test_session(application, session)
+        urls[name] = prefix + "/console/admin/users"
+        assert clients[name].get(urls[name]).status_code == 200
+    revoked = os.environ["REVOKED_INSTANCE"]
+    users[revoked].update_affiliations("synthetic@example.invalid", [])
+    before = {key: redis.dump(key) for key in redis.keys("*")}
+    for name in clients:
+        assert clients[name].get(urls[name]).status_code == (401 if name == revoked else 200)
+    assert {key: redis.dump(key) for key in redis.keys("*")} == before
+''', {
+        'BASE_PATH': str(tmp_path), 'REVOKED_INSTANCE': revoked,
+        'FLASK_SECRET_KEY': secrets.token_hex(32),
+        'RESULT_SERVER_KEYS': 'fixture:' + secrets.token_hex(32),
+    })
+
+
 def test_public_site_information_factory_uses_only_explicit_public_fields(tmp_path):
     run_isolated(tmp_path, '''
 from unittest.mock import patch
@@ -80,10 +115,13 @@ with patch("redis.from_url", return_value=fakeredis.FakeRedis(decode_responses=T
     client = console.test_client()
     prefix = "/dev2/console/admin/execution-profiles"
     assert client.get(prefix + "/history/manual/1/results").status_code == 302
+    console.config["USER_STORE"].create_user("admin@example.test", "synthetic-secret", ["admin"])
     with client.session_transaction() as session:
         session["authenticated"] = True
         session["user_email"] = "admin@example.test"
         session["user_affiliations"] = ["admin"]
+        from test_support import authorize_test_session
+        authorize_test_session(console, session)
     page = client.get(prefix)
     assert page.status_code == 200
     assert 'action="' + prefix + '#execution-history"' in page.get_data(as_text=True)

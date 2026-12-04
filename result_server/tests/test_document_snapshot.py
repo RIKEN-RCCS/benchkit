@@ -40,6 +40,8 @@ def compare_lineage(app, storage, payload, filename, affiliations):
     app.config['USER_STORE'] = StaticAffiliationUserStore({'reader@example.invalid': affiliations})
     with app.test_request_context():
         session.update(authenticated=True, user_email='reader@example.invalid')
+        from test_support import authorize_test_session
+        authorize_test_session(app, session)
         actual = build_estimate_lineage(payload, filename, estimate=True)
         app.extensions.pop('cx_persistence')
         try:
@@ -194,6 +196,8 @@ def test_list_and_lineage_connection_count_is_bounded(storage, encrypted_app, mo
     with encrypted_app.test_request_context():
         session.update(authenticated=True, user_email='reader@example.invalid')
         encrypted_app.config['USER_STORE'] = StaticAffiliationUserStore({'reader@example.invalid': []})
+        from test_support import authorize_test_session
+        authorize_test_session(encrypted_app, session)
         with storage.snapshot() as reader:
             load_results_table(storage.directory, query_reader=reader, per_page=50,
                                padata_directory=storage.roots['artifacts'])
@@ -231,11 +235,15 @@ def test_authorization_uses_snapshot_without_cross_operation_cache(storage, encr
     name = put(storage, 'estimates', CHILD, estimate())
     with encrypted_app.test_request_context():
         session.update(authenticated=True, user_email='reader@example.invalid')
+        from test_support import authorize_test_session
+        authorize_test_session(encrypted_app, session)
         with document_snapshot():
             assert users.get_affiliations('reader@example.invalid') == ['dev']
             users.update_affiliations('reader@example.invalid', [])
             assert build_estimate_lineage(estimate(), name, estimate=True)['source_link']
-        assert not build_estimate_lineage(estimate(), name, estimate=True)['source_link']
+        from werkzeug.exceptions import Unauthorized
+        with pytest.raises(Unauthorized):
+            build_estimate_lineage(estimate(), name, estimate=True)
 
 
 def test_checksum_errors_are_not_cached_or_suppressed(storage, encrypted_app):
@@ -286,6 +294,9 @@ def test_private_records_and_user_affiliations_share_connection(storage, encrypt
     monkeypatch.setattr(storage, '_connect', connect)
     with encrypted_app.test_request_context():
         session.update(authenticated=True, user_email='reader@example.invalid')
+        from test_support import authorize_test_session
+        authorize_test_session(encrypted_app, session)
+        opens.clear()
         history = build_estimate_lineage(estimate(), 'estimate.json', estimate=True)
         assert len(history['rows']) == 40 and history['source_link']
     assert len(opens) == 1
@@ -307,6 +318,8 @@ def test_detail_document_and_lineage_use_same_snapshot(storage, encrypted_app, m
     monkeypatch.setattr('routes.estimated_detail_routes.render_template', lambda template, **context: context)
     with encrypted_app.test_request_context():
         session.update(authenticated=True, user_email='reader@example.invalid')
+        from test_support import authorize_test_session
+        authorize_test_session(encrypted_app, session)
         context = encrypted_app.view_functions['estimated.estimated_detail'](name)
         assert context['result'] == selected
         assert context['estimate_lineage']['source_uuid'] == SOURCE
@@ -329,6 +342,8 @@ def test_multiple_lineages_share_verified_documents(storage, encrypted_app, monk
     monkeypatch.setattr(storage, 'chunks', chunks)
     with encrypted_app.test_request_context():
         session.update(authenticated=True, user_email='reader@example.invalid')
+        from test_support import authorize_test_session
+        authorize_test_session(encrypted_app, session)
         with document_snapshot():
             first = build_estimate_lineage(estimate(), name, estimate=True)
             second = build_estimate_lineage(estimate(), name, estimate=True)

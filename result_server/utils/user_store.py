@@ -45,6 +45,7 @@ class UserStore:
         pipe = self.r.pipeline()
         pipe.sadd(self._users_key(), email)
         pipe.set(self._secret_key(email), totp_secret)
+        pipe.set(self._key(f"user:{email}:session_generation"), secrets.token_urlsafe(32))
 
         # Replace the affiliation list instead of appending duplicates.
         aff_key = self._affiliations_key(email)
@@ -58,17 +59,22 @@ class UserStore:
         Return the stored user record.
 
         Returns:
-            ``{"email": str, "totp_secret": str, "affiliations": list}``
+            Email, TOTP secret, affiliations and the optional session generation,
             or ``None`` when the user does not exist.
         """
-        if not self.user_exists(email):
+        pipe = self.r.pipeline()
+        pipe.sismember(self._users_key(), email)
+        pipe.get(self._secret_key(email))
+        pipe.lrange(self._affiliations_key(email), 0, -1)
+        pipe.get(self._key(f"user:{email}:session_generation"))
+        exists, totp_secret, affiliations, generation = pipe.execute()
+        if not exists:
             return None
-        totp_secret = self.r.get(self._secret_key(email)) or ""
-        affiliations = self.r.lrange(self._affiliations_key(email), 0, -1)
         return {
             "email": email,
-            "totp_secret": totp_secret,
+            "totp_secret": totp_secret or "",
             "affiliations": affiliations,
+            "session_generation": generation,
         }
 
     def delete_user(self, email: str) -> bool:
@@ -79,6 +85,7 @@ class UserStore:
         pipe.srem(self._users_key(), email)
         pipe.delete(self._secret_key(email))
         pipe.delete(self._affiliations_key(email))
+        pipe.delete(self._key(f"user:{email}:session_generation"))
         pipe.execute()
         return True
 
@@ -99,6 +106,7 @@ class UserStore:
         aff_key = self._affiliations_key(email)
         pipe = self.r.pipeline()
         pipe.delete(aff_key)
+        pipe.set(self._key(f"user:{email}:session_generation"), secrets.token_urlsafe(32))
         for aff in affiliations:
             pipe.rpush(aff_key, aff)
         pipe.execute()
@@ -116,7 +124,10 @@ class UserStore:
         """Delete the TOTP secret for an existing user."""
         if not self.user_exists(email):
             return False
-        self.r.delete(self._secret_key(email))
+        pipe = self.r.pipeline()
+        pipe.delete(self._secret_key(email))
+        pipe.set(self._key(f"user:{email}:session_generation"), secrets.token_urlsafe(32))
+        pipe.execute()
         return True
 
     def has_totp_secret(self, email: str) -> bool:

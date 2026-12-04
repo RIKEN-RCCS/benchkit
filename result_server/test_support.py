@@ -245,6 +245,21 @@ class StaticAffiliationUserStore:
     def get_affiliations(self, email):
         return self._affiliations_by_email.get(email, [])
 
+    def get_user(self, email):
+        if email not in self._affiliations_by_email:
+            return None
+        return dict(email=email, totp_secret='synthetic-secret',
+                    affiliations=self.get_affiliations(email))
+
+
+def authorize_test_session(app, sess):
+    """Stamp an explicitly constructed session for an existing synthetic user."""
+    from utils.session_authorization import session_authorization_stamp
+    with app.app_context():
+        user = app.config['USER_STORE'].get_user(sess['user_email'])
+        if user is not None:
+            sess['authorization_stamp'] = session_authorization_stamp(user)
+
 
 def build_portal_route_app(
     *,

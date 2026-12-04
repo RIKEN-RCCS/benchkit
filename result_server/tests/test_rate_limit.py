@@ -49,6 +49,9 @@ class _Store:
             },
         }
 
+    def get_user(self, email):
+        return self._users.get(email)
+
     def get_affiliations(self, email):
         user = self._users.get(email)
         return user["affiliations"] if user else []
@@ -203,6 +206,8 @@ def test_admin_write_rate_limit_returns_429():
                 sess["authenticated"] = True
                 sess["user_email"] = "admin@test.com"
                 sess["user_affiliations"] = ["admin"]
+                from test_support import authorize_test_session
+                authorize_test_session(client.application, sess)
 
             first = client.post("/admin/users/user@test.com/delete")
             second = client.post("/admin/users/user@test.com/delete")

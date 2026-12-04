@@ -42,22 +42,39 @@ from trigger_runner import (  # noqa: E402
 
 
 class _Store:
+    def __init__(self):
+        self.users = {
+            'admin@test.com': dict(email='admin@test.com', totp_secret='synthetic-secret', affiliations=['admin']),
+            'applicant@test.com': dict(email='applicant@test.com', totp_secret='synthetic-secret', affiliations=['app']),
+        }
+
+    def get_user(self, email):
+        return self.users.get(email)
+
     def list_users(self):
         return []
 
 
 def _login_admin(client):
+    from test_support import authorize_test_session
     with client.session_transaction() as sess:
         sess["authenticated"] = True
         sess["user_email"] = "admin@test.com"
         sess["user_affiliations"] = ["admin"]
+        authorize_test_session(client.application, sess)
 
 
 def _login_user(client, email="applicant@test.com", affiliations=None):
+    from test_support import authorize_test_session
+    store = client.application.config['USER_STORE']
+    if isinstance(store, _Store):
+        store.users[email] = dict(email=email, totp_secret='synthetic-secret',
+                                 affiliations=affiliations if affiliations is not None else ['app'])
     with client.session_transaction() as sess:
         sess["authenticated"] = True
         sess["user_email"] = email
         sess["user_affiliations"] = affiliations if affiliations is not None else ["app"]
+        authorize_test_session(client.application, sess)
 
 
 def _admin_app(db_path):
