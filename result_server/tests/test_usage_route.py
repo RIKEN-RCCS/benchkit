@@ -54,6 +54,8 @@ def _login_session(client, email, affiliations):
         sess["authenticated"] = True
         sess["user_email"] = email
         sess["user_affiliations"] = affiliations
+        from test_support import authorize_test_session
+        authorize_test_session(client.application, sess)
 
 
 def _write_result(directory, filename, data):

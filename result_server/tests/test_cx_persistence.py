@@ -780,6 +780,8 @@ def test_browser_pages_use_encrypted_records(encrypted_app, storage):
         session['authenticated'] = True
         session['user_email'] = 'admin@example.invalid'
         session['user_affiliations'] = ['admin']
+        from test_support import authorize_test_session
+        authorize_test_session(app, session)
     for path in ('/results/?search=1', '/results/confidential?search=1',
                  '/results/usage?run=1&report=node_hours',
                  '/results/usage?run=1&report=profiles',

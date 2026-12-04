@@ -39,6 +39,8 @@ def test_get_session_user_context_resolves_affiliations(app):
 
         session["authenticated"] = True
         session["user_email"] = "user@example.com"
+        from test_support import authorize_test_session
+        authorize_test_session(app, session)
         context = get_session_user_context()
 
     assert context["authenticated"] is True

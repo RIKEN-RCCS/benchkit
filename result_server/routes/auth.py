@@ -174,12 +174,15 @@ def login():
                 return _render_login_totp_step(email)
 
             # Successful authentication.
+            from utils.session_authorization import session_authorization_stamp
+            stamp = session_authorization_stamp(user)
             if redis_conn:
                 clear_failed_attempts(redis_conn, prefix, email)
             session.clear()
             session["authenticated"] = True
             session["user_email"] = email
             session["user_affiliations"] = user["affiliations"]
+            session['authorization_stamp'] = stamp
             audit_event("login_success", actor=email, result="success")
             flash("Authentication successful.")
             return redirect(url_for("results.results"))

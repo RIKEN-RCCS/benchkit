@@ -29,6 +29,11 @@ class Users:
     def user_exists(self, email):
         return email in self.users
 
+    def get_user(self, email):
+        if not self.user_exists(email):
+            return None
+        return dict(email=email, totp_secret='synthetic-secret', affiliations=self.users[email])
+
     def get_affiliations(self, email):
         return self.users[email]
 
@@ -56,6 +61,8 @@ def login(client, principal=ADMIN.principal):
         session["user_email"] = principal
         # Deliberately stale: these affiliations must never grant write access.
         session["user_affiliations"] = ["admin"]
+        from test_support import authorize_test_session
+        authorize_test_session(client.application, session)
 
 
 def hidden(response, name):

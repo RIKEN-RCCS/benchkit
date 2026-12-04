@@ -163,6 +163,8 @@ def test_admin_delete_emits_audit_event(caplog):
                 sess["authenticated"] = True
                 sess["user_email"] = "admin@test.com"
                 sess["user_affiliations"] = ["admin"]
+                from test_support import authorize_test_session
+                authorize_test_session(client.application, sess)
             resp = client.post("/admin/users/second-admin@test.com/delete")
 
         assert resp.status_code == 302

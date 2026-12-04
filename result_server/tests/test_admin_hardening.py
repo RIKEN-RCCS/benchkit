@@ -80,10 +80,15 @@ def _admin_app(store=None, allowed_affiliations=frozenset({"admin", "dev", "rike
 
 
 def _login_admin(client, email="admin@test.com"):
+    from test_support import authorize_test_session
+    store = client.application.config['USER_STORE']
+    if email == 'admin@test.com' and store.get_user(email) is None:
+        store.create_user(email, 'synthetic-secret', ['admin'])
     with client.session_transaction() as sess:
         sess["authenticated"] = True
         sess["user_email"] = email
         sess["user_affiliations"] = ["admin"]
+        authorize_test_session(client.application, sess)
 
 
 def _cleanup(paths):
@@ -268,7 +273,7 @@ def test_admin_email_routes_reject_path_segments():
         _cleanup(temp_dirs)
 
 
-def test_delete_only_admin_is_rejected():
+def test_missing_actor_cannot_delete_only_admin():
     store = _Store()
     store.create_user("admin@test.com", "SECRET", ["admin"])
     app, temp_dirs = _admin_app(store)
@@ -280,9 +285,8 @@ def test_delete_only_admin_is_rejected():
                 follow_redirects=True,
             )
 
-        assert resp.status_code == 200
+        assert resp.status_code == 401
         assert store.user_exists("admin@test.com")
-        assert b"only admin user" in resp.data
     finally:
         _cleanup(temp_dirs)
 

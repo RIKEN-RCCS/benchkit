@@ -43,7 +43,8 @@ class EncryptedUserStore:
 
     def create_user(self, email, totp_secret, affiliations):
         self.storage.value_set("users", email, dict(
-            email=email, totp_secret=totp_secret, affiliations=list(affiliations)))
+            email=email, totp_secret=totp_secret, affiliations=list(affiliations),
+            session_generation=secrets.token_urlsafe(32)))
 
     def delete_user(self, email):
         return self.storage.value_delete("users", email)
@@ -63,6 +64,7 @@ class EncryptedUserStore:
                 return False
             user = json.loads(row[0])
             user.update(changes)
+            user['session_generation'] = secrets.token_urlsafe(32)
             conn.execute("UPDATE cx_values SET value=? WHERE namespace='users' AND key=?", (json.dumps(user), email))
             return True
 
@@ -96,7 +98,8 @@ class EncryptedUserStore:
             if not row or invitation.get('email') != email or invitation.get('affiliations') != list(affiliations):
                 return False
             conn.execute("INSERT INTO cx_values VALUES('users',?,?,NULL) ON CONFLICT(namespace,key) DO UPDATE SET value=excluded.value",
-                         (email, json.dumps(dict(email=email, totp_secret=secret, affiliations=list(affiliations)))))
+                         (email, json.dumps(dict(email=email, totp_secret=secret, affiliations=list(affiliations),
+                                                session_generation=secrets.token_urlsafe(32)))))
             conn.execute("DELETE FROM cx_values WHERE namespace='invitations' AND key=?", (token,))
             return True
 

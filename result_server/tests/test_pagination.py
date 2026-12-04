@@ -391,6 +391,8 @@ class TestEstimatedPagination:
             with client.session_transaction() as sess:
                 sess["authenticated"] = True
                 sess["user_email"] = "user@example.com"
+                from test_support import authorize_test_session
+                authorize_test_session(client.application, sess)
             resp = client.get("/estimated/?page=999")
             assert resp.status_code == 302
 

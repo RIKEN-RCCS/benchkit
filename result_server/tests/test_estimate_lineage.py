@@ -58,6 +58,9 @@ def estimate(uid, parent=None, source=SOURCE):
 
 def authenticate():
     session.update(authenticated=True, user_email="reader@example.com")
+    from flask import current_app
+    from test_support import authorize_test_session
+    authorize_test_session(current_app, session)
 
 
 def lineage(app, payload=None, filename="result.json", *, is_estimate=False):
@@ -156,6 +159,8 @@ def test_real_detail_routes_link_both_directions_and_escape(app):
     client = app.test_client()
     with client.session_transaction() as state:
         state.update(authenticated=True, user_email="reader@example.com")
+        from test_support import authorize_test_session
+        authorize_test_session(client.application, state)
     result_html = client.get(f"/results/detail/{source_name}")
     assert result_html.status_code == 200
     assert f'href="/estimated/detail/{first_name}"' in result_html.text

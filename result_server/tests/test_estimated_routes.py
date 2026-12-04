@@ -46,6 +46,8 @@ def _login_session(client):
         sess["authenticated"] = True
         sess["user_email"] = "user@example.com"
         sess["user_affiliations"] = ["dev"]
+        from test_support import authorize_test_session
+        authorize_test_session(client.application, sess)
 
 
 def _write_estimate(directory, filename):

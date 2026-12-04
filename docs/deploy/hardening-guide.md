@@ -39,6 +39,64 @@ alerting context, but the counter does not hard-lock the account. This avoids a
 targeted lockout DoS where an attacker can repeatedly close a known user's
 login window; volume control is enforced by the source-scoped login limit.
 
+## Browser Session Revocation
+
+Browser sessions are bound to the current account record, its revocation
+generation, and the environment's cookie name and identity prefix. Each browser
+request with an authenticated session rereads the identity store before the
+view runs. Administrative operations use the current affiliations, not the
+affiliations recorded at login. IP allowlists and successful historical login
+are not authorization decisions.
+
+Changing affiliations, clearing a TOTP secret, or replacing an account rotates
+its generation. Deletion makes the identity unavailable; recreating the same
+email creates a new generation even if the credentials and affiliations match.
+Old sessions are logically invalid immediately after that identity transaction
+commits: their next request receives 401 and clears the browser session. A
+current non-admin session receives 403 on admin operations. Identity storage
+failures receive 503 without falling back to cached session privileges. The
+check is request-scoped, not a cross-request cache. Requests already authorized
+before a concurrent change are not canceled or rolled back by this mechanism.
+
+Service APIs retain their independent API-key/mTLS or delivery-key contracts;
+changing browser roles does not revoke those separate credentials. Session
+records need not be enumerated or physically deleted to enforce revocation;
+normal expiry still applies to retained records.
+
+### Upgrade and Acceptance
+
+- Back up the identity/session stores and keep the previous code and its
+  configuration. Rehearse against synthetic accounts in a copy, not live users.
+- Existing user records require no schema migration. A successful fresh login
+  can use a legacy user record; subsequent account changes add a generation.
+  Existing sessions without the authorization stamp are rejected and require
+  fresh login. Do not silently enroll an already authenticated legacy session.
+- Upgrade all browser-serving workers and account writers for one environment
+  together. Mixed old/new workers cannot guarantee revocation: old workers do
+  not enforce the new check or rotate generations. Keep environments' keys,
+  cookie names, prefixes and identity/session stores separate.
+- Verify old sessions after demotion, deletion, recreation and TOTP reset;
+  verify normal admin/member requests and identity-store failure. On denial,
+  verify no business-data writes or outbound submissions. Session clearing is
+  an intentional authentication-state change, not a business-data mutation.
+- Keep browser traffic closed during worker replacement until the copied-store
+  acceptance and version consistency checks pass. Deployment, traffic changes
+  and invalidating real users' sessions require operator approval.
+
+### Rollback
+
+Prefer rolling forward or retaining the new authorization guard while reverting
+unrelated changes. An unmodified older release does not enforce these guarantees
+and may accept previously revoked sessions still in storage. Before such a
+rollback, separately authorize closing browser access and invalidating *all*
+browser sessions (including legacy session records and the ability to reuse
+old cookies), then verify the old release against a synthetic revoked account.
+Restoring a pre-revocation identity backup can also restore obsolete authority:
+do not restore it into an open service without a separately approved session
+reset. There is no safe automatic downgrade that preserves active sessions
+and the new revocation guarantee. Do not change API/service credentials merely
+to reset browser sessions.
+
 ## Reverse Proxy
 
 Run the Flask app behind a reverse proxy that terminates TLS and forwards only

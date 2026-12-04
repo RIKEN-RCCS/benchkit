@@ -78,7 +78,7 @@ def test_csrf_and_live_identity_protect_binding(editor):
     values = {name: hidden(page, name) for name in ("csrf_token", "registry_revision", "profile_fingerprint")}
     values["destination_id"] = "selected"
     users.users[ADMIN.principal] = []
-    assert client.post("/admin/execution-profiles/profile/budget", data=values).status_code == 403
+    assert client.post("/admin/execution-profiles/profile/budget", data=values).status_code == 401
     assert not bindings.has_budget_binding(store.list_profiles()[0])
 
 

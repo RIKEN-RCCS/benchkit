@@ -882,7 +882,8 @@ def admin_required(f):
     def decorated(*args, **kwargs):
         if not session.get("authenticated"):
             return _add_no_store_headers(make_response(redirect(url_for("auth.login"))))
-        affiliations = session.get("user_affiliations", [])
+        from utils.session_authorization import current_session_user
+        affiliations = current_session_user()['affiliations']
         if "admin" not in affiliations:
             abort(403)
         return _add_no_store_headers(make_response(f(*args, **kwargs)))
@@ -897,13 +898,17 @@ def authenticated_required(f):
     def decorated(*args, **kwargs):
         if not session.get("authenticated"):
             return _add_no_store_headers(make_response(redirect(url_for("auth.login"))))
+        from utils.session_authorization import current_session_user
+        current_session_user()
         return _add_no_store_headers(make_response(f(*args, **kwargs)))
 
     return decorated
 
 
 def _session_is_admin():
-    return "admin" in session.get("user_affiliations", [])
+    from utils.session_authorization import current_session_user
+    user = current_session_user()
+    return user is not None and 'admin' in user['affiliations']
 
 
 @admin_bp.route("/users", methods=["GET"])
