@@ -67,7 +67,7 @@ case "$system" in
 	    make clean >/dev/null 2>&1 || true
 	    sed -i "s/ntiles(3) = \[.*,.*,.*\]/ntiles(3) = [ ${tiles},1,1 ]/" config.f90
 	    make > /dev/null
-	    echo "Executable is "${BIN}".t"${tiles}" and copied to "${artdir}
+	    echo "Executable is ${BIN}.t${tiles} and copied to ${artdir}"
 	    cp ../exe/$BIN ../../${artdir}/${BIN}.t${tiles}
 	done
 	;;
@@ -83,7 +83,7 @@ case "$system" in
 	# run.sh's ${BIN}.t${NP} convention (NP=1).
 	cd src_f90_acc_device
 	make
-	echo "Executable is "${BIN}".t1 and copied to "${artdir}
+	echo "Executable is ${BIN}.t1 and copied to ${artdir}"
 	cp ../exe/$BIN ../../${artdir}/${BIN}.t1
 	;;
 # in the future, we may add this
