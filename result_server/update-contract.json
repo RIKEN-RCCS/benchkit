@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "startup": "no_migration",
+  "authentication": "current_identity_revocation_v1",
+  "stores": {
+    "canonical": {
+      "documents": {"layout": "cx-metadata-v1", "index": "profile-schema-12", "writes": ["cx-document-json-v1"], "reads": ["cx-document-json-v1"]},
+      "artifacts": {"layout": "cx-artifacts-v1", "index": "artifact-generation-v1", "writes": ["cx-immutable-chunks-v1"], "reads": ["cx-immutable-chunks-v1"]},
+      "legacy_files": {"layout": "cx-artifacts-v1", "index": "artifact-generation-v1", "writes": ["cx-retained-files-v1"], "reads": ["cx-retained-files-v1"]},
+      "profiles_history": {"layout": "cx-metadata-v1", "index": "profile-schema-12", "writes": ["execution-profile-sql-v12"], "reads": ["execution-profile-sql-v12"]},
+      "identity": {"layout": "cx-values-v1", "index": "namespace-key-v1", "writes": ["identity-generation-json-v1"], "reads": ["identity-generation-json-v1", "identity-legacy-json-v1"]},
+      "redis_identity": {"layout": "redis-identity-keys-v1", "index": "redis-prefix-v1", "writes": ["identity-generation-keys-v1"], "reads": ["identity-generation-keys-v1", "identity-legacy-keys-v1"]},
+      "sessions_invitations": {"layout": "identity-session-stores-v1", "index": "namespace-key-expiry-v1", "writes": ["browser-stamped-session-v1", "invitation-json-v1"], "reads": ["browser-legacy-session-v1", "browser-stamped-session-v1", "invitation-json-v1"]},
+      "execution_state": {"layout": "cx-values-v1", "index": "namespace-key-v1", "writes": ["execution-evidence-expanded-v1", "execution-tracking-json-v1"], "reads": ["execution-evidence-expanded-v1", "execution-evidence-single-v1", "execution-tracking-json-v1"]},
+      "security_state": {"layout": "cx-values-v1", "index": "namespace-key-expiry-v1", "writes": ["security-guards-json-v1"], "reads": ["security-guards-json-v1"]}
+    },
+    "derived": {
+      "result_catalog": {"layout": "result-catalog-v1", "index": "result-query-index-v2", "writes": ["result-query-sql-v2"], "reads": ["result-query-sql-v2"]},
+      "execution_lookup": {"layout": "execution-lookup-v1", "index": "execution-lookup-v1", "writes": ["execution-lookup-sql-v1"], "reads": ["execution-lookup-sql-v1"]},
+      "estimate_list": {"layout": "estimate-list-v1", "index": "estimate-list-v1", "writes": ["estimate-list-sql-v1"], "reads": ["estimate-list-sql-v1"]},
+      "public_projection": {"layout": "public-generation-v1", "index": "public-generation-pointer-v1", "writes": ["public-export-v1"], "reads": ["public-export-v1"]}
+    },
+    "external": {
+      "budget": {"layout": "budget-registry-v1", "index": "budget-registry-indices", "writes": ["budget-sql-v3", "budget-sql-v4", "budget-sql-v5"], "reads": ["budget-sql-v3", "budget-sql-v4", "budget-sql-v5"]},
+      "runner_observations": {"layout": "runner-observation-v1", "index": "runner-observation-v1", "writes": ["runner-observation-protocol-v1"], "reads": ["runner-observation-protocol-v1"]}
+    }
+  }
+}
