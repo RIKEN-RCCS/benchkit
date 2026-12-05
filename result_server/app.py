@@ -257,6 +257,8 @@ def create_app(prefix="", base_dir=None, *, instance_settings=None, public_porta
     if public_export:
         from utils.public_projection import install_public_export_guard
         install_public_export_guard(app, base_dir)
+    from utils.ingress_control import configure_ingress
+    configure_ingress(app)
     return app
 
 
