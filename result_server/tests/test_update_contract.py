@@ -141,13 +141,24 @@ def test_update_publisher(storage, tmp_path, monkeypatch):
     publisher = cls(storage, tmp_path / 'public', tmp_path / 'state/status.json',
                     os.geteuid() + 1, control=control, policy=policy)
     for _ in range(2):
-        publisher.update()
+        refresh = getattr(publisher, 'refresh', publisher.update)
+        refresh()
         generation, _ = selected.read_current(publisher.root)
         assert (generation / 'received/result_case.json').is_file()
         assert not (generation / 'received/private_case.json').exists()
         assert all(b'synthetic-identity' not in p.read_bytes()
                    for p in generation.rglob('*') if p.is_file())
     assert control.active
+    if hasattr(publisher, 'refresh'):
+        def revoke():
+            assert not control.active
+            with pytest.raises(ValueError):
+                selected.read_current(publisher.root)
+            storage.put_document('results', 'result_case.json',
+                b'{"system":"synthetic","FOM":1.25,"confidential":["private"]}')
+        publisher.update(change=revoke)
+        generation, _ = selected.read_current(publisher.root)
+        assert not (generation / 'received/result_case.json').exists()
     publisher.expire()
     with pytest.raises(ValueError): selected.read_current(publisher.root)
 

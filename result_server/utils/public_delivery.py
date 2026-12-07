@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -10,6 +11,7 @@ import sqlite3
 import stat
 import subprocess
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -84,9 +86,14 @@ def read_current(root, maximum_age=300):
     identifier = value['generation']
     if not isinstance(identifier, str) or not re.fullmatch(r'g-[0-9a-f]{32}', identifier):
         raise ValueError('Invalid public generation')
-    if time.time() >= value['expires_at']:
+    expires_at, checked_at = value['expires_at'], value['checked_at']
+    if (type(expires_at) not in (int, float) or type(checked_at) not in (int, float)
+            or not 0 < checked_at <= expires_at < math.inf):
+        raise ValueError('Invalid public generation timestamps')
+    now = time.time()
+    if now >= expires_at:
         raise ValueError('Publication lease expired')
-    age = time.time() - value['checked_at']
+    age = now - checked_at
     if not -30 <= age <= maximum_age:
         raise ValueError('Public generation expired')
     generation = root / 'generations' / identifier
@@ -127,7 +134,7 @@ class PublicApplication:
                 for chunk in iterator:
                     try:
                         current, _ = read_current(self.root)
-                    except (OSError, ValueError, KeyError):
+                    except (OSError, ValueError, KeyError, TypeError, OverflowError):
                         break
                     if current != generation:
                         break
@@ -169,8 +176,10 @@ class Publisher:
         grant_reader(self.root, reader_uid)
         grant_reader(self.root / 'generations', reader_uid)
 
-    def _retire(self):
+    def _retire(self, *, keep=None):
         for path in list((self.root / 'generations').iterdir()) + list(self.root.glob('.pending-*')):
+            if path == keep:
+                continue
             if path.is_symlink() or not path.is_dir():
                 raise ValueError('Unexpected publication entry')
             for item in [path, *path.rglob('*')]:
@@ -180,14 +189,14 @@ class Publisher:
                 item.chmod(0o700 if item.is_dir() else 0o600)
             shutil.rmtree(path)
 
-    def _withdraw(self):
+    def _withdraw(self, *, keep=None):
         atomic_json(self.root / 'withdrawn', {'withdrawn': True})
         started = time.monotonic()
         self.control.quiesce(timeout=5)
         if time.monotonic() - started > 5:
             raise RuntimeError('Reader shutdown deadline exceeded')
         (self.root / 'current.json').unlink(missing_ok=True)
-        self._retire()
+        self._retire(keep=keep)
 
     def expire(self):
         """Trusted supervisor cleanup at the lease deadline, even without updates."""
@@ -197,6 +206,18 @@ class Publisher:
             self._withdraw()
 
     def update(self, fault=None, *, change=None):
+        """Withdraw before rebuilding, including all reclassification changes."""
+        return self._publish(fault, change=change, routine=False)
+
+    def refresh(self, fault=None):
+        """Stage a routine refresh without withdrawing a still-valid generation.
+
+        Only use this when no access is being revoked. The supervisor must
+        continue to enforce the old deadline until the reader is quiesced.
+        """
+        return self._publish(fault, change=None, routine=True)
+
+    def _publish(self, fault, *, change, routine):
         from utils.public_projection import export_public
         self.private_state.parent.mkdir(parents=True, exist_ok=True)
         with self.private_state.with_suffix('.lock').open('a+b') as lock:
@@ -204,36 +225,42 @@ class Publisher:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return {'status': 'busy'}
-            # Reclassification must use change(), so old readers are withdrawn
-            # before the source transaction is committed. Failure never restores
-            # an earlier pointer or resumes a reader against withdrawn content.
-            self._withdraw()
-            identifier = 'g-' + uuid.uuid4().hex
-            pending = self.root / ('.pending-' + identifier)
-            destination = self.root / 'generations' / identifier
-            expiry = time.time() + self.maximum_age
-            self.control.stage(expires_at=expiry)
             try:
+                previous = self._refresh_source() if routine else None
+                used = 0
+                if previous is None:
+                    self._withdraw()
+                    expiry = time.time() + self.maximum_age
+                    self.control.stage(expires_at=expiry)
+                else:
+                    if set((self.root / 'generations').iterdir()) != {previous[0]} or any(self.root.glob('.pending-*')):
+                        raise ValueError('Unexpected generation layout')
+                    used = sum(p.stat().st_size for p in previous[0].rglob('*') if p.is_file())
                 if change is not None:
                     change()
-                manifest = export_public(self.store, pending, policy=self.policy,
-                                         maximum_bytes=self.maximum_bytes, published_path=destination)
-                if fault:
-                    fault('after_export')
-                for path in [pending, *pending.rglob('*')]:
-                    if path.is_symlink():
-                        raise ValueError('Publication link rejected')
-                    path.chmod(0o750 if path.is_dir() else 0o640)
-                    grant_reader(path, self.reader_uid)
-                    if path.is_file():
-                        with path.open('rb') as stream:
-                            os.fsync(stream.fileno())
-                os.replace(pending, destination)
+                identifier = 'g-' + uuid.uuid4().hex
+                destination = self.root / 'generations' / identifier
+                # Candidate ACLs must not grant access through this private parent.
+                with tempfile.TemporaryDirectory(prefix='.pending-', dir=self.root) as temp:
+                    holder = Path(temp)
+                    pending = holder / 'candidate'
+                    limit = self.maximum_bytes - used
+                    if limit <= 0:
+                        raise ValueError('Publication exceeds capacity')
+                    manifest = export_public(self.store, pending, policy=self.policy,
+                                             maximum_bytes=limit, published_path=destination)
+                    if fault:
+                        fault('after_export')
+                    self._prepare_generation(pending, limit)
+                    if previous is not None:
+                        if read_current(self.root) != previous:
+                            raise RuntimeError('Previous generation changed during refresh')
+                        self._withdraw(keep=holder)
+                        expiry = time.time() + self.maximum_age
+                        self.control.stage(expires_at=expiry)
+                    os.replace(pending, destination)
                 if time.time() >= expiry:
                     raise RuntimeError('Publication lease expired during generation')
-                size = sum(p.stat().st_size for p in destination.rglob('*') if p.is_file())
-                if size > self.maximum_bytes:
-                    raise ValueError('Publication exceeds capacity')
                 atomic_json(self.root / 'current.json',
                             {'generation': identifier, 'checked_at': time.time(), 'expires_at': expiry}, self.reader_uid)
                 if fault:
@@ -250,3 +277,23 @@ class Publisher:
                 # approvals succeeds. No fallback to a stale successful export.
                 self._withdraw()
                 raise
+
+    def _refresh_source(self):
+        try:
+            return read_current(self.root)
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _prepare_generation(self, root, limit):
+        size = 0
+        for path in [root, *root.rglob('*')]:
+            if path.is_symlink():
+                raise ValueError('Publication link rejected')
+            path.chmod(0o750 if path.is_dir() else 0o640)
+            grant_reader(path, self.reader_uid)
+            if path.is_file():
+                with path.open('rb') as stream:
+                    size += os.fstat(stream.fileno()).st_size
+                    if size > limit:
+                        raise ValueError('Publication exceeds capacity')
+                    os.fsync(stream.fileno())
