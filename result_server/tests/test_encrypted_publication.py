@@ -49,6 +49,91 @@ def test_continuous_updates_and_capacity(store, tmp_path):
     assert not list((p.root/'generations').iterdir())
 
 
+def test_routine_refresh_serves_current_until_handoff(store, tmp_path, monkeypatch):
+    _, policy = fixture(store)
+    control = Control()
+    p = Publisher(store, tmp_path/'public', tmp_path/'state/p.json', 123, control=control, policy=policy)
+    p.refresh()
+    previous = read_current(p.root)
+    client = public_client(p.root, tmp_path, monkeypatch)
+
+    def check(stage):
+        if stage == 'after_export':
+            assert read_current(p.root) == previous
+            assert client.get('/results/detail/'+NAME).status_code == 200
+            candidate, = p.root.glob('.pending-*/candidate')
+            assert candidate.parent.stat().st_mode & 0o077 == 0
+
+    p.refresh(fault=check)
+    generation, _ = read_current(p.root)
+    assert generation != previous[0] and not previous[0].exists()
+    assert list((p.root/'generations').iterdir()) == [generation]
+    assert not list(p.root.glob('.pending-*'))
+    assert client.get('/results/detail/'+NAME).status_code == 200
+
+
+@pytest.mark.parametrize('failure', ['export', 'old_expiry', 'activate', 'complete', 'capacity'])
+def test_routine_failure_does_not_restore_previous_generation(store, tmp_path, monkeypatch, failure):
+    import utils.public_projection as projection
+
+    _, policy = fixture(store)
+    control = Control()
+    p = Publisher(store, tmp_path/'public', tmp_path/'state/p.json', 123, control=control, policy=policy)
+    p.refresh()
+    old, pointer = read_current(p.root)
+    client = public_client(p.root, tmp_path, monkeypatch)
+    export = projection.export_public
+
+    def broken(*args, **kwargs):
+        raise RuntimeError('Synthetic publication failure')
+
+    def expire_during_export(*args, **kwargs):
+        result = export(*args, **kwargs)
+        pointer['expires_at'] = time.time() - 1
+        (p.root/'current.json').write_text(json.dumps(pointer))
+        assert client.get('/results/detail/'+NAME).status_code == 503
+        return result
+
+    with monkeypatch.context() as fail:
+        if failure in ('export', 'old_expiry'):
+            fail.setattr(projection, 'export_public', broken if failure == 'export' else expire_during_export)
+        elif failure == 'activate':
+            fail.setattr(control, 'activate', broken)
+        elif failure == 'complete':
+            fail.setattr(control, 'complete', broken, raising=False)
+        else:
+            fail.setattr(p, 'maximum_bytes', 1)
+        with pytest.raises((RuntimeError, ValueError)):
+            p.refresh()
+    assert not old.exists()
+    assert not (p.root/'current.json').exists()
+    assert not list((p.root/'generations').iterdir())
+    assert client.get('/results/detail/'+NAME).status_code == 503
+    p.refresh()
+    assert read_current(p.root)[0] != old
+
+
+def test_revocation_closes_before_source_change(store, tmp_path):
+    source, policy = fixture(store)
+    control = Control()
+    p = Publisher(store, tmp_path/'public', tmp_path/'state/p.json', 123, control=control, policy=policy)
+    p.refresh()
+    old, _ = read_current(p.root)
+
+    def revoke():
+        assert not control.active and not old.exists()
+        with pytest.raises(ValueError):
+            read_current(p.root)
+        source['confidential'] = ['restricted']
+        store.put_document('results', NAME, json.dumps(source).encode())
+
+    p.update(change=revoke)
+    assert not (read_current(p.root)[0]/'received'/NAME).exists()
+    p.expire()
+    with pytest.raises(ValueError):
+        read_current(p.root)
+
+
 def test_response_stops_and_http_rejects_retired_content(store, tmp_path, monkeypatch):
     _, policy = fixture(store)
     p = Publisher(store,tmp_path/'public',tmp_path/'state/p.json',123,control=Control(),policy=policy)
