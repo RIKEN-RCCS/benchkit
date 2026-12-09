@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 import sys
 
@@ -50,6 +51,115 @@ def test_public_route_stays_public_for_admin(client, index):
     response = client.get('/results/confidential')
     assert 'HiddenSystem' in response.text
     assert 'no-store' in response.headers['Cache-Control']
+
+
+@pytest.fixture
+def published_receipts(app, index, monkeypatch):
+    class ReceiptClock(datetime):
+        @classmethod
+        def now(cls):
+            return cls(2026, 12, 9, 18, 0)
+
+    monkeypatch.setattr('routes.results_list_routes.datetime', ReceiptClock)
+    app.config.update(PUBLIC_PORTAL_MODE=True, PUBLIC_EXPORT_OWNER_UID=os.geteuid())
+    earlier = 'result_20261203_000000_00000000-0000-4000-8000-000000000001.json'
+    with index._connect() as conn:
+        for number in range(53):
+            name = 'result_20261209_130000_00000000-0000-4000-8000-' + f'{number:012x}' + '.json'
+            index._put(conn, name, dict(system='NewSystem', code='app', Exp=f'Case {number:02}'))
+        for name, experiment, extra in (
+            (earlier, 'Boundary day', {}),
+            ('result_20261209_180001_00000000-0000-4000-8000-000000000001.json', 'Future receipt', {}),
+            ('legacy_20261209_170000_00000000-0000-4000-8000-000000000001.json', 'Unknown receipt', {}),
+            ('result_20261209_170000_not-a-uuid.json', 'Invalid receipt', {}),
+            ('result_20261209_160000_00000000-0000-4000-8000-000000000001.json', 'Private receipt',
+             dict(confidential=['team'])),
+        ):
+            index._put(conn, name, dict(system='ReceiptSystem', code='app', Exp=experiment, **extra))
+        conn.commit()
+    return index
+
+
+def test_public_recent_and_date_pages_never_open_result_bodies(client, published_receipts, monkeypatch):
+    def denied(*args, **kwargs):
+        pytest.fail('Result body or directory scan used')
+
+    monkeypatch.setattr(os, 'listdir', denied)
+    monkeypatch.setattr('routes.results_list_routes.load_results_table', denied)
+    original = Path.open
+
+    def checked_open(path, *args, **kwargs):
+        if path.suffix == '.json' and path.is_relative_to(published_receipts.directory):
+            denied()
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', checked_open)
+    response = client.get('/results/')
+    assert response.status_code == 200
+    recent, existing = response.text.split('<form method="GET" class="control-row explicit-query result-search">')
+    assert 'Latest Results' in recent and 'Available Results' in existing
+    assert recent.count('/results/detail/result_') == 10
+    assert recent.index('Case 52') < recent.index('Case 43')
+    assert 'Case 42' not in recent
+    assert '2026-12-09 (53)' in recent and '2026-12-03 (1)' in recent
+    assert '2026-12-02' not in recent
+    assert all(label not in recent for label in ('Private receipt', 'Future receipt', 'Unknown receipt', 'Invalid receipt'))
+    day = client.get('/results/?recent_date=2026-12-09&recent_page=2')
+    assert day.status_code == 200
+    assert '2 / 2' in day.text and 'Case 00' in day.text and 'Case 02' in day.text
+    assert 'Case 03' not in day.text.split('<form method="GET" class="control-row explicit-query result-search">')[0]
+    assert client.get('/results/?recent_date=2026-12-03').status_code == 200
+    assert client.get('/results/?recent_date=2026-12-02').status_code == 404
+    assert client.get('/results/?recent_date=20261209').status_code == 404
+
+
+def test_receipt_queries_use_existing_time_index(published_receipts):
+    with published_receipts.snapshot() as reader:
+        statements = []
+        reader.conn.set_trace_callback(statements.append)
+        reader.recent_public_results(datetime(2026, 12, 9, 18), day=datetime(2026, 12, 9).date())
+        reader.conn.set_trace_callback(None)
+        assert len(statements) == 3
+        for query in statements:
+            plan = [row[3] for row in reader.conn.execute('EXPLAIN QUERY PLAN ' + query)]
+            assert any(step.startswith('SEARCH ') and 'INDEX query_time' in step
+                       and 'directory=?' in step and 'timestamp' in step for step in plan), plan
+            assert not any(step.startswith('SCAN ') and (' q' in step or 'query_records' in step)
+                           for step in plan), plan
+
+
+def test_receipt_queries_do_not_walk_older_history(published_receipts):
+    def measured():
+        with published_receipts.snapshot() as reader:
+            steps = []
+            reader.conn.set_progress_handler(lambda: steps.append(1) or 0, 100)
+            result = reader.recent_public_results(datetime(2026, 12, 9, 18))
+            reader.conn.set_progress_handler(None, 0)
+            return result, len(steps)
+
+    before, original_steps = measured()
+    with published_receipts._connect() as conn:
+        group = conn.execute("SELECT id FROM candidate_groups WHERE public=1 LIMIT 1").fetchone()[0]
+        history = [f'result_20200101_000000_00000000-0000-4000-8000-{number:012x}.json'
+                   for number in range(5000)]
+        conn.executemany('INSERT INTO result_entries VALUES (?,?)', ((name, group) for name in history))
+        conn.executemany('INSERT INTO query_records VALUES (?,?,?,?,?,?,?,?)',
+                         ((published_receipts.directory, name, '2020-01-01T00:00:00',
+                           'app', 'OldSystem', 'OldSystem', '{}', '{}') for name in history))
+        conn.execute('UPDATE candidate_groups SET count=count+? WHERE id=?', (len(history), group))
+        conn.commit()
+    after, expanded_steps = measured()
+    assert after == before
+    assert expanded_steps <= original_steps + 2
+
+
+def test_missing_time_index_does_not_scan_or_hide_existing_candidates(client, published_receipts):
+    with published_receipts._connect() as conn:
+        conn.execute('DROP INDEX query_time')
+    response = client.get('/results/')
+    assert response.status_code == 200
+    assert 'Latest Results are unavailable.' in response.text
+    assert 'Available Results' in response.text
 
 
 def test_current_affiliations_are_not_cached(client, index, app):
