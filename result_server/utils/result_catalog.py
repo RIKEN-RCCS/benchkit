@@ -17,6 +17,19 @@ class CatalogUnavailable(RuntimeError):
     """The derived catalog cannot currently provide trustworthy candidates."""
 
 
+def result_visibility_filter(*, public_only, authenticated, affiliations):
+    if public_only or not authenticated:
+        return 'g.public=1', []
+    if 'admin' in affiliations:
+        return '1=1', []
+    tags = sorted(set(affiliations))
+    if not tags:
+        return 'g.public=1', []
+    placeholders = ','.join('?' for _ in tags)
+    return ('(g.public=1 OR EXISTS(SELECT 1 FROM group_tags t WHERE t.group_id=g.id '
+            f'AND t.tag IN ({placeholders})))'), tags
+
+
 class ResultCatalog:
     """Private derived SQLite store; creation/rebuild is explicit, not on GET.
 
@@ -404,14 +417,8 @@ class ResultCatalog:
                    system=None, code=None, exp=None, page=1, page_size=50):
         page_size = min(100, max(1, int(page_size)))
         filters = {"system": system, "code": code, "exp": exp}
-        visibility, params = "g.public=1", []
-        if not public_only and authenticated:
-            if "admin" in affiliations:
-                visibility = "1=1"
-            elif affiliations:
-                unique = sorted(set(affiliations))
-                visibility += " OR EXISTS(SELECT 1 FROM group_tags t WHERE t.group_id=g.id AND t.tag IN (" + ",".join("?" for _ in unique) + "))"
-                params = unique
+        visibility, params = result_visibility_filter(
+            public_only=public_only, authenticated=authenticated, affiliations=affiliations)
         def where(exclude=None):
             clauses, args = ["(" + visibility + ")"], list(params)
             for key, value in filters.items():

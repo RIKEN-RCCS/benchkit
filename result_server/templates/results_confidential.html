@@ -13,6 +13,9 @@
 
 {% block content %}
 {% if authenticated %}
+{% if recent_results or recent_results_unavailable %}
+{% include "_recent_results.html" %}
+{% endif %}
 {% include "_result_search.html" %}
 {% include "_result_comparison_selection.html" %}
 {% if search_executed %}

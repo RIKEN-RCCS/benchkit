@@ -28,7 +28,8 @@ def _render_results_list(public_only, template_name, redirect_endpoint):
         params[key] = params[key] or None
     execute = (list_requested(request.args) if request.args.get('candidates') != '1'
                else request.args.get('search') == '1')
-    public_surface = public_only and current_app.config.get("PUBLIC_PORTAL_MODE", False)
+    public_portal = current_app.config.get("PUBLIC_PORTAL_MODE", False)
+    public_surface = public_only and public_portal
 
     received_dir = current_app.config["RECEIVED_DIR"]
     received_padata_dir = current_app.config.get(
@@ -79,7 +80,7 @@ def _render_results_list(public_only, template_name, redirect_endpoint):
     else:
         rows, columns = [], []
         pagination_info = {'page': 1, 'per_page': params['per_page'], 'total': 0, 'total_pages': 1}
-    catalog_data, catalog_unavailable = None, False
+    catalog, catalog_data, catalog_unavailable = None, None, False
     catalog_path = current_app.config.get("RESULT_CATALOG_PATH")
     filter_options = ({} if catalog_path else
                       definition_options(params['filter_code'], params['filter_system'], params['filter_exp']))
@@ -99,9 +100,9 @@ def _render_results_list(public_only, template_name, redirect_endpoint):
             # Never infer public visibility or report zero from an incomplete index.
             catalog_unavailable = True
             filter_options = {'systems': [], 'codes': [], 'exps': []}
-    if public_surface and 'PUBLIC_EXPORT_OWNER_UID' in current_app.config:
+    if not public_portal or (public_surface and 'PUBLIC_EXPORT_OWNER_UID' in current_app.config):
         now = datetime.now()
-        selected = request.args.get('recent_date')
+        selected = request.args.get('recent_date') if public_only else None
         day = None
         if selected is not None:
             try:
@@ -111,11 +112,15 @@ def _render_results_list(public_only, template_name, redirect_endpoint):
             if day.isoformat() != selected or not now.date() - timedelta(days=6) <= day <= now.date():
                 abort(404)
         try:
-            if not catalog_path or catalog_unavailable or not isinstance(catalog, PublicCatalog):
+            if catalog is None or catalog_unavailable:
+                raise CatalogUnavailable('Result catalog required')
+            if public_surface and not isinstance(catalog, PublicCatalog):
                 raise CatalogUnavailable('Published catalog required')
             with catalog.snapshot() as reader:
-                template_extra['recent_results'] = reader.recent_public_results(
-                    now, day=day, page=request.args.get('recent_page', 1, type=int))
+                template_extra['recent_results'] = reader.recent_results(
+                    now, public_only=public_only, authenticated=load_kwargs.get('authenticated', False),
+                    affiliations=load_kwargs.get('affiliations', ()), include_days=public_only,
+                    day=day, page=request.args.get('recent_page', 1, type=int))
         except (CatalogUnavailable, sqlite3.Error, OSError, ValueError):
             template_extra['recent_results_unavailable'] = True
     render_context = build_table_page_context_from_params(

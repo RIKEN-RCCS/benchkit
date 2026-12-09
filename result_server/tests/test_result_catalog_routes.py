@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_usage_route import app, client, tmp_dirs, _login_session
-from test_support import build_api_route_app
+from test_support import StaticAffiliationUserStore, build_api_route_app
 from utils.result_catalog import CatalogUnavailable, ResultCatalog
 
 
@@ -74,13 +74,25 @@ def published_receipts(app, index, monkeypatch):
             ('result_20261209_170000_not-a-uuid.json', 'Invalid receipt', {}),
             ('result_20261209_160000_00000000-0000-4000-8000-000000000001.json', 'Private receipt',
              dict(confidential=['team'])),
+            ('result_20261208_170000_00000000-0000-4000-8000-000000000002.json', 'Other team receipt',
+             dict(confidential=['other'])),
         ):
             index._put(conn, name, dict(system='ReceiptSystem', code='app', Exp=experiment, **extra))
         conn.commit()
     return index
 
 
-def test_public_recent_and_date_pages_never_open_result_bodies(client, published_receipts, monkeypatch):
+@pytest.mark.parametrize('surface', ['/portal', '/portal/console'])
+def test_public_recent_and_date_pages_never_open_result_bodies(
+        client, app, published_receipts, monkeypatch, surface):
+    if surface.endswith('/console'):
+        app.config['PUBLIC_PORTAL_MODE'] = False
+        app.config.pop('PUBLIC_EXPORT_OWNER_UID')
+        _login_session(client, 'admin@example.com', ['admin'])
+
+    def get(url):
+        return client.get(url, environ_overrides={'SCRIPT_NAME': surface})
+
     def denied(*args, **kwargs):
         pytest.fail('Result body or directory scan used')
 
@@ -94,30 +106,74 @@ def test_public_recent_and_date_pages_never_open_result_bodies(client, published
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'open', checked_open)
-    response = client.get('/results/')
+    response = get('/results/')
     assert response.status_code == 200
     recent, existing = response.text.split('<form method="GET" class="control-row explicit-query result-search">')
     assert 'Latest Results' in recent and 'Available Results' in existing
     assert recent.count('/results/detail/result_') == 10
+    assert f'href="{surface}/results/detail/result_' in recent
+    assert f'href="{surface}/results/?recent_date=2026-12-09#recent-results-dates"' in recent
     assert recent.index('Case 52') < recent.index('Case 43')
     assert 'Case 42' not in recent
     assert '2026-12-09 (53)' in recent and '2026-12-03 (1)' in recent
+    assert '2026-12-08 (0)' in recent and 'recent_date=2026-12-08' not in recent
     assert '2026-12-02' not in recent
-    assert all(label not in recent for label in ('Private receipt', 'Future receipt', 'Unknown receipt', 'Invalid receipt'))
-    day = client.get('/results/?recent_date=2026-12-09&recent_page=2')
+    assert all(label not in recent for label in ('Private receipt', 'Other team receipt', 'Future receipt',
+                                                'Unknown receipt', 'Invalid receipt'))
+    day = get('/results/?recent_date=2026-12-09&recent_page=2')
     assert day.status_code == 200
     assert '2 / 2' in day.text and 'Case 00' in day.text and 'Case 02' in day.text
     assert 'Case 03' not in day.text.split('<form method="GET" class="control-row explicit-query result-search">')[0]
-    assert client.get('/results/?recent_date=2026-12-03').status_code == 200
-    assert client.get('/results/?recent_date=2026-12-02').status_code == 404
-    assert client.get('/results/?recent_date=20261209').status_code == 404
+    assert 'Private receipt' not in get('/results/?recent_date=2026-12-09').text
+    assert 'Other team receipt' not in get('/results/?recent_date=2026-12-08').text
+    assert get('/results/?recent_date=2026-12-03').status_code == 200
+    assert get('/results/?recent_date=2026-12-02').status_code == 404
+    assert get('/results/?recent_date=20261209').status_code == 404
+
+
+def test_confidential_recent_tracks_current_affiliations(client, app, published_receipts, monkeypatch):
+    app.config['PUBLIC_PORTAL_MODE'] = False
+    app.config.pop('PUBLIC_EXPORT_OWNER_UID')
+    app.config['USER_STORE'] = StaticAffiliationUserStore({'user@example.com': ['team']})
+    _login_session(client, 'user@example.com', ['team'])
+    with published_receipts._connect() as conn:
+        name = 'result_20261209_150000_00000000-0000-4000-8000-000000000003.json'
+        published_receipts._put(conn, name, dict(system='Other system', code='app',
+            Exp='Other team today', confidential=['other']))
+        conn.commit()
+    monkeypatch.setattr('routes.results_list_routes.load_results_table',
+                        lambda *a, **kw: pytest.fail('Result body read'))
+
+    def recent(client):
+        response = client.get('/results/confidential', environ_overrides={'SCRIPT_NAME': '/portal/console'})
+        assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+        return response.text.split('aria-labelledby="recent-results-heading">')[1].split('</section>')[0]
+
+    page = recent(client)
+    assert page.count('/portal/console/results/detail/result_') == 10
+    assert 'Private receipt' in page and 'Case 52' in page
+    assert 'Other team today' not in page and name not in page
+    assert 'Results by Date' not in page
+
+    app.config['USER_STORE'] = StaticAffiliationUserStore({'user@example.com': ['other']})
+    stale = client.get('/results/confidential')
+    assert stale.status_code == 401 and 'Private receipt' not in stale.text
+    _login_session(client, 'user@example.com', ['other'])
+    page = recent(client)
+    assert 'Other team today' in page and 'Private receipt' not in page
+
+    admin = app.test_client()
+    app.config['USER_STORE'] = StaticAffiliationUserStore({'admin@example.com': ['admin']})
+    _login_session(admin, 'admin@example.com', ['admin'])
+    page = recent(admin)
+    assert 'Other team today' in page and 'Private receipt' in page
 
 
 def test_receipt_queries_use_existing_time_index(published_receipts):
     with published_receipts.snapshot() as reader:
         statements = []
         reader.conn.set_trace_callback(statements.append)
-        reader.recent_public_results(datetime(2026, 12, 9, 18), day=datetime(2026, 12, 9).date())
+        reader.recent_results(datetime(2026, 12, 9, 18), day=datetime(2026, 12, 9).date())
         reader.conn.set_trace_callback(None)
         assert len(statements) == 3
         for query in statements:
@@ -133,7 +189,7 @@ def test_receipt_queries_do_not_walk_older_history(published_receipts):
         with published_receipts.snapshot() as reader:
             steps = []
             reader.conn.set_progress_handler(lambda: steps.append(1) or 0, 100)
-            result = reader.recent_public_results(datetime(2026, 12, 9, 18))
+            result = reader.recent_results(datetime(2026, 12, 9, 18))
             reader.conn.set_progress_handler(None, 0)
             return result, len(steps)
 
@@ -218,8 +274,10 @@ def test_unknown_current_candidate_is_preserved_without_claiming_a_count(client,
 
 def test_auth_required_before_reading_catalog(client, index, monkeypatch):
     monkeypatch.setattr(ResultCatalog, 'candidates', lambda *a, **kw: pytest.fail('Unauthenticated read'))
+    monkeypatch.setattr(ResultCatalog, 'snapshot', lambda *a, **kw: pytest.fail('Unauthenticated read'))
     response = client.get('/results/confidential')
     assert 'Authentication required' in response.text and 'HiddenSystem' not in response.text
+    assert 'Latest Results' not in response.text
 
 
 def test_unavailable_catalog_is_not_zero_and_does_not_scan(client, index, monkeypatch):
