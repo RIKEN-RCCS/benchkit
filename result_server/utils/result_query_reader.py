@@ -1,7 +1,7 @@
 """Read-only queries over one consistent derived-catalog snapshot."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .result_catalog import CatalogUnavailable
 from .result_records import format_result_timestamp
@@ -10,8 +10,48 @@ from .table_pagination import normalize_per_page
 
 
 class ResultQueryReader:
+    # The ingest API stamps this filename with the server's local receipt time.
+    # Older filenames without that format have no indexed receipt time.
+    INTAKE_FILENAME = ('result_' + '[0-9]' * 8 + '_' + '[0-9]' * 6 + '_' +
+                       '-'.join('[0-9a-fA-F]' * n for n in (8, 4, 4, 4, 12)) + '.json')
+    PUBLIC_RECEIPTS = (
+        ' FROM query_records q INDEXED BY query_time'
+        ' JOIN result_entries e ON e.filename=q.filename'
+        ' JOIN candidate_groups g ON g.id=e.group_id'
+        ' WHERE q.directory=? AND q.timestamp<=? AND q.filename GLOB ? AND g.public=1'
+    )
+
     def __init__(self, conn, sources):
         self.conn, self.sources = conn, sources
+
+    def recent_public_results(self, now, *, day=None, page=1):
+        today = now.date()
+        days = [(today - timedelta(days=i)).isoformat() for i in range(7)]
+        args = (self.sources['results'], now.isoformat(timespec='seconds'), self.INTAKE_FILENAME)
+        counts = dict(self.conn.execute(
+            'SELECT substr(q.timestamp,1,10),count(*)' + self.PUBLIC_RECEIPTS +
+            ' AND q.timestamp>=? GROUP BY substr(q.timestamp,1,10)', (*args, days[-1])))
+        date_rows = [dict(date=label, count=counts.get(label, 0)) for label in days]
+
+        sql = 'SELECT q.filename,q.timestamp,g.system,g.code,g.exp'
+        ordering = ' ORDER BY q.timestamp DESC,q.filename DESC LIMIT ? OFFSET ?'
+        recent = [dict(row) for row in self.conn.execute(sql + self.PUBLIC_RECEIPTS + ordering,
+                                                        (*args, 10, 0))]
+        result = dict(recent=recent, days=date_rows, selected=None)
+        if day is not None:
+            label = day.isoformat()
+            if label not in days:
+                raise ValueError('Date outside the receipt summary')
+            per_page = 50
+            total = counts.get(label, 0)
+            pages = max(1, (total + per_page - 1) // per_page)
+            page = max(1, min(page, pages))
+            rows = self.conn.execute(sql + self.PUBLIC_RECEIPTS +
+                ' AND q.timestamp>=? AND q.timestamp<?' + ordering,
+                (*args, label, (day + timedelta(days=1)).isoformat(), per_page, (page-1)*per_page))
+            result['selected'] = dict(date=label, page=page, pages=pages, total=total,
+                                      rows=[dict(row) for row in rows])
+        return result
 
     def execution_candidates(self, runs):
         """Return filenames only; callers must still check canonical Result metadata."""

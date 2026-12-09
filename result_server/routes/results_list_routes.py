@@ -1,4 +1,5 @@
 from flask import abort, current_app, request, session
+from datetime import date, datetime, timedelta
 import hashlib
 import hmac
 import json
@@ -6,7 +7,8 @@ import secrets
 import sqlite3
 
 from utils.results_loader import load_results_table
-from utils.result_catalog import CatalogUnavailable, ResultCatalog
+from utils.result_catalog import CatalogUnavailable
+from utils.public_delivery import PublicCatalog
 from utils.cx_persistence import catalog_for
 from utils.session_user_context import get_session_user_context
 from utils.system_info import get_all_systems_info
@@ -83,7 +85,8 @@ def _render_results_list(public_only, template_name, redirect_endpoint):
                       definition_options(params['filter_code'], params['filter_system'], params['filter_exp']))
     if catalog_path:
         try:
-            catalog_data = catalog_for(catalog_path, received_dir).candidates(
+            catalog = catalog_for(catalog_path, received_dir)
+            catalog_data = catalog.candidates(
                 public_only=public_only,
                 authenticated=load_kwargs.get("authenticated", False),
                 affiliations=load_kwargs.get("affiliations", ()),
@@ -96,6 +99,25 @@ def _render_results_list(public_only, template_name, redirect_endpoint):
             # Never infer public visibility or report zero from an incomplete index.
             catalog_unavailable = True
             filter_options = {'systems': [], 'codes': [], 'exps': []}
+    if public_surface and 'PUBLIC_EXPORT_OWNER_UID' in current_app.config:
+        now = datetime.now()
+        selected = request.args.get('recent_date')
+        day = None
+        if selected is not None:
+            try:
+                day = date.fromisoformat(selected)
+            except ValueError:
+                abort(404)
+            if day.isoformat() != selected or not now.date() - timedelta(days=6) <= day <= now.date():
+                abort(404)
+        try:
+            if not catalog_path or catalog_unavailable or not isinstance(catalog, PublicCatalog):
+                raise CatalogUnavailable('Published catalog required')
+            with catalog.snapshot() as reader:
+                template_extra['recent_results'] = reader.recent_public_results(
+                    now, day=day, page=request.args.get('recent_page', 1, type=int))
+        except (CatalogUnavailable, sqlite3.Error, OSError, ValueError):
+            template_extra['recent_results_unavailable'] = True
     render_context = build_table_page_context_from_params(
         rows=rows,
         columns=columns,

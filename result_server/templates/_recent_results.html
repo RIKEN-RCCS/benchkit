@@ -1,0 +1,62 @@
+{% macro receipt_table(rows, label) %}
+  <div class="recent-results-scroll">
+    <table class="recent-results-table" aria-label="{{ label }}">
+      <thead><tr><th scope="col">Added (Portal time)</th><th scope="col">System</th><th scope="col">Application</th><th scope="col">Experiment</th></tr></thead>
+      <tbody>
+      {% for item in rows %}
+        <tr>
+          <td><a href="{{ url_for('results.result_detail', filename=item.filename) }}"><time datetime="{{ item.timestamp }}">{{ item.timestamp.replace('T', ' ') }}</time></a></td>
+          <td>{{ item.system or 'Not recorded' }}</td>
+          <td>{{ item.code or 'Not recorded' }}</td>
+          <td>{{ item.exp or 'Not recorded' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+<section aria-labelledby="recent-results-heading">
+  <h2 id="recent-results-heading">Latest Results</h2>
+  {% if recent_results_unavailable %}
+    <p role="status">Latest Results are unavailable.</p>
+  {% else %}
+    {% if recent_results.recent %}
+      {{ receipt_table(recent_results.recent, 'Latest Results') }}
+    {% else %}
+      <p>No Results with a recorded receipt time.</p>
+    {% endif %}
+    <h3 id="recent-results-dates">Results by Date</h3>
+    {% set selected = recent_results.selected %}
+    <nav aria-labelledby="recent-results-dates">
+      <ul class="recent-results-days">
+      {% for day in recent_results.days %}
+        <li>{% if day.count or (selected and selected.date == day.date) %}
+          <a href="{{ url_for('results.results', recent_date=day.date) }}#recent-results-dates"{% if selected and selected.date == day.date %} aria-current="page"{% endif %}>{{ day.date }} ({{ day.count }})</a>
+        {% else %}{{ day.date }} (0){% endif %}</li>
+      {% endfor %}
+      </ul>
+    </nav>
+    {% if selected %}
+      <h3>{{ selected.date }} <small>({{ selected.total }})</small></h3>
+      {% if selected.rows %}
+        {{ receipt_table(selected.rows, 'Results added on ' ~ selected.date) }}
+      {% else %}
+        <p>No Results on this date.</p>
+      {% endif %}
+      {% if selected.pages > 1 %}
+        <nav aria-label="Results by date pages">
+          {% if selected.page > 1 %}<a href="{{ url_for('results.results', recent_date=selected.date, recent_page=selected.page-1) }}#recent-results-dates">Previous</a>{% endif %}
+          <span>{{ selected.page }} / {{ selected.pages }}</span>
+          {% if selected.page < selected.pages %}<a href="{{ url_for('results.results', recent_date=selected.date, recent_page=selected.page+1) }}#recent-results-dates">Next</a>{% endif %}
+        </nav>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+</section>
+<style>
+  .recent-results-scroll { overflow-x: auto; }
+  .recent-results-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .recent-results-table th, .recent-results-table td { padding: 8px; text-align: left; overflow-wrap: anywhere; border-bottom: 1px solid #d8e3e6; }
+  .recent-results-table th:first-child { width: 29%; }
+  .recent-results-days { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: 6px 16px; }
+</style>
