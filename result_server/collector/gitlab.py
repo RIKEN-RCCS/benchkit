@@ -71,7 +71,7 @@ class RunnerClient:
             raise ObservationError("collection_timeout")
         url = self.target.server + "/api/v4/" + path
         if query:
-            url += "?" + urlencode(query)
+            url += "?" + urlencode(query, doseq=True)
         request = Request(url, headers={"PRIVATE-TOKEN": self._token, "Accept": "application/json"}, method="GET")
         try:
             with self._opener().open(request, timeout=min(20, remaining)) as response:
