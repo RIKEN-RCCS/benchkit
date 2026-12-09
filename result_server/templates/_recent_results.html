@@ -25,8 +25,9 @@
     {% else %}
       <p>No Results with a recorded receipt time.</p>
     {% endif %}
-    <h3 id="recent-results-dates">Results by Date</h3>
     {% set selected = recent_results.selected %}
+    {% if recent_results.days %}
+    <h3 id="recent-results-dates">Results by Date</h3>
     <nav aria-labelledby="recent-results-dates">
       <ul class="recent-results-days">
       {% for day in recent_results.days %}
@@ -36,6 +37,7 @@
       {% endfor %}
       </ul>
     </nav>
+    {% endif %}
     {% if selected %}
       <h3>{{ selected.date }} <small>({{ selected.total }})</small></h3>
       {% if selected.rows %}

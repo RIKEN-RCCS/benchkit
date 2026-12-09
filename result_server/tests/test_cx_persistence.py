@@ -2,6 +2,7 @@
 
 import hashlib
 from contextlib import closing
+from datetime import datetime
 import io
 import json
 from pathlib import Path
@@ -45,6 +46,24 @@ def test_roundtrip_atomic_facts_and_no_plaintext(storage):
         assert b"synthetic-secret-code" not in path.read_bytes()
     assert not list(Path(storage.directory).iterdir())
     storage.check()
+
+
+def test_recent_results_keep_public_and_affiliation_scope_on_encrypted_index(storage, monkeypatch):
+    for number, (label, tags) in enumerate((('public', []), ('own', ['team']), ('other', ['other']))):
+        name = f'result_20261209_13000{number}_00000000-0000-4000-8000-{number:012x}.json'
+        raw = json.dumps(dict(system='A', code='app', Exp=label, confidential=tags)).encode()
+        storage.put_document('results', name, raw)
+    monkeypatch.setattr(storage, 'chunks', lambda *a, **kw: pytest.fail('Result body read'))
+    now = datetime(2026, 12, 9, 18)
+    with storage.snapshot() as reader:
+        public = reader.recent_results(now, authenticated=True, affiliations=['admin'], day=now.date())
+        restricted = reader.recent_results(
+            now, public_only=False, authenticated=True, affiliations=['team'], include_days=False)
+    assert [row['exp'] for row in public['recent']] == ['public']
+    assert public['days'][0]['count'] == 1
+    assert [row['exp'] for row in public['selected']['rows']] == ['public']
+    assert [row['exp'] for row in restricted['recent']] == ['own', 'public']
+    assert not restricted['days']
 
 
 def test_failed_publication_rolls_back_payload_and_facts(storage):
