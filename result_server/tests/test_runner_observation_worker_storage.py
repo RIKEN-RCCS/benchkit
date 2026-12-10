@@ -1,6 +1,7 @@
 """SQLCipher-backed worker lifecycle tests for the encrypted database suite."""
 
 import json
+from datetime import datetime
 import os
 from pathlib import Path
 import subprocess
@@ -10,6 +11,90 @@ from types import SimpleNamespace
 import pytest
 
 from test_runner_observation_service import ROOT, env, no_network, worker_hooks  # noqa: F401
+
+
+@pytest.fixture
+def guard_store(env, tmp_path):
+    from utils.encrypted_sqlite import EncryptedSQLite, generate_key
+
+    database = tmp_path / "guards/guards.db"
+    key = tmp_path / "keys/guards.key"
+    for folder in (database.parent, key.parent):
+        folder.mkdir(mode=0o700, exist_ok=True)
+    generate_key(key)
+    env.pop("RESULT_SERVER_RUNNER_OBSERVATION_REDIS_SOCKET")
+    env.update(RESULT_SERVER_OBSERVATION_STATE_BACKEND="sqlcipher",
+               RESULT_SERVER_OBSERVATION_SECURITY_DB=str(database),
+               RESULT_SERVER_OBSERVATION_SECURITY_KEY_FILE=str(key))
+    store = EncryptedSQLite(database, key)
+    with store.connect(create=True) as connection, connection:
+        connection.execute(
+            "CREATE TABLE cx_values (namespace TEXT NOT NULL CHECK(namespace='guards'), "
+            "key TEXT NOT NULL, value TEXT NOT NULL, expires REAL NOT NULL, PRIMARY KEY(namespace,key))")
+        connection.execute("CREATE INDEX guard_expiry ON cx_values(expires)")
+        connection.execute("PRAGMA user_version=1")
+    return store
+
+
+def test_existing_sqlcipher_rate_limit_survives_a_new_app(env, guard_store, monkeypatch):
+    from observation_app import create_app
+    from test_runner_observation_ingest import KEY, PATH
+    from test_runner_observation_protocol import NOW, batch, raw
+    from utils.encrypted_sqlite import generate_key
+    from utils.runner_observations import RunnerObservations
+
+    class FixtureDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz) if tz else NOW.replace(tzinfo=None)
+
+    monkeypatch.setattr("observation_app.redis.Redis", lambda **_: pytest.fail("Redis was selected"))
+    monkeypatch.setattr("utils.cx_security_state.time.time", lambda: 1000)
+    monkeypatch.setattr("routes.runner_observation_ingest.datetime", FixtureDateTime)
+    database = Path(env["RESULT_SERVER_RUNNER_MONITOR_DB_PATH"])
+    key = Path(env["RESULT_SERVER_RUNNER_MONITOR_KEY_FILE"])
+    database.parent.mkdir(mode=0o700)
+    generate_key(key)
+    RunnerObservations(database, key).initialize()
+    app = create_app(env)
+    app.config["RATE_LIMITS"] = {"runner_observation": 1}
+    kwargs = dict(base_url="https://localhost", data=raw(batch()), content_type="application/json")
+    client = app.test_client()
+    assert client.post("/observations" + PATH, **kwargs).status_code == 401
+    kwargs["headers"] = {"X-Collector-Key": KEY}
+    assert client.post("/observations" + PATH, **kwargs).status_code == 200
+    assert app.config["SECURITY_STATE"].get("fixture-observations:rate:runner_observation:source:source") == 1
+
+    restarted = create_app(env)
+    restarted.config["RATE_LIMITS"] = {"runner_observation": 1}
+    client = restarted.test_client()
+    assert client.post("/observations" + PATH, **kwargs).status_code == 429
+    monkeypatch.setattr("utils.cx_security_state.time.time", lambda: 1061)
+    response = client.post("/observations" + PATH, **kwargs)
+    assert response.status_code == 200 and response.json["status"] == "duplicate"
+    guard_store.path.rename(guard_store.path.with_suffix(".held"))
+    response = client.post("/observations" + PATH, **kwargs)
+    assert response.status_code == 503 and not guard_store.path.exists()
+
+
+@pytest.mark.parametrize("fault", ["missing", "incorrect_key", "invalid_schema"])
+def test_unusable_sqlcipher_guard_store_prevents_startup(env, guard_store, fault):
+    from observation_app import create_app
+    from utils.encrypted_sqlite import generate_key
+    from utils.runner_observation_service import ObservationServiceError
+
+    if fault == "missing":
+        guard_store.path.unlink()
+    elif fault == "incorrect_key":
+        other = guard_store.key_file.with_name("other.key")
+        generate_key(other)
+        env["RESULT_SERVER_OBSERVATION_SECURITY_KEY_FILE"] = str(other)
+    else:
+        with guard_store.connect() as connection, connection:
+            connection.execute("PRAGMA user_version=2")
+    with pytest.raises(ObservationServiceError, match="^observation_service_configuration_unavailable$"):
+        create_app(env)
+    assert guard_store.path.exists() == (fault != "missing")
 
 
 def test_worker_with_reader_policy_does_not_initialize_a_missing_store(env, worker_hooks, monkeypatch):
