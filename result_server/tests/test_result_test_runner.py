@@ -47,7 +47,13 @@ def test_runner_returns_pytest_status_and_preserves_arguments(tmp_path, monkeypa
         args += ["--shard", str(shard)]
     assert runner.main(args) == status
     expected = [script.parent] if shard is None else runner.split_test_files(script.parent)[shard]
-    assert calls == [[*(str(p) for p in expected), "-q", "-n", "2", "--dist", "loadfile"]]
+    expected_args = [*(str(p) for p in expected), "-q", "-n", "2", "--dist", "loadfile"]
+    if shard is None:
+        expected_args.extend([
+            f"--ignore={script.parent / 'test_encrypted_publication.py'}",
+            f"--ignore={script.parent / 'test_runner_observation_worker_storage.py'}",
+        ])
+    assert calls == [expected_args]
 
 
 @pytest.mark.parametrize("value", ["-1", "2", "bad"])
