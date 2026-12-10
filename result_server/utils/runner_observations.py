@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 import json
@@ -33,6 +34,18 @@ class RunnerObservations:
         with self.storage.connect(readonly=True) as conn:
             self._schema(conn)
             return self._read_snapshot(conn)
+
+    @contextmanager
+    def hold_wal(self):
+        """Prepare WAL with the writer's permissions and keep an idle connection."""
+        with self.storage.connect() as conn:
+            if conn.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+                raise EncryptedDatabaseError("Runner observation storage requires WAL")
+            self._schema(conn)
+            # Validate the generated sidecars and a fresh read before serving.
+            with self.storage.connect(readonly=True) as ready:
+                self._schema(ready)
+            yield
 
     @staticmethod
     def _read_snapshot(conn):

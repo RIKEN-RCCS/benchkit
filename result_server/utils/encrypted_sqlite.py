@@ -85,14 +85,17 @@ class EncryptedSQLite:
         if self.path.parent == self.key_file.parent:
             raise EncryptedDatabaseError("Keep the key outside the database directory")
 
-    def _validate_data(self, path, info=None, *, directory=False):
-        access = None
+    def _shared_access(self):
         if os.environ.get("RESULT_SERVER_SHARED_DB_POLICY"):
             try:
                 from .shared_db_access import configured_access
             except ImportError:
                 from utils.shared_db_access import configured_access
-            access = configured_access(self.path)
+            return configured_access(self.path)
+        return None
+
+    def _validate_data(self, path, info=None, *, directory=False):
+        access = self._shared_access()
         if access is not None:
             access.validate(path, info or path.stat(), directory=directory)
         elif directory:
@@ -145,6 +148,10 @@ class EncryptedSQLite:
     def connect(self, *, create: bool = False, readonly: bool = False):
         if create and readonly:
             raise EncryptedDatabaseError("Cannot create a read-only database")
+        if not readonly:
+            access = self._shared_access()
+            if access is not None:
+                access.authorize(readonly=False)
         db = _driver()
         key = _read_key(self.key_file)
         conn = None
