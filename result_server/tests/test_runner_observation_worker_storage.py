@@ -112,7 +112,8 @@ def test_worker_with_reader_policy_does_not_initialize_a_missing_store(env, work
     assert list(database.parent.iterdir()) == [] and vars(worker) == {}
 
 
-def test_worker_holds_wal_across_ingest_and_restart(env, worker_hooks, monkeypatch):
+@pytest.mark.parametrize("initial_mode", ["wal", "delete"])
+def test_worker_holds_wal_across_ingest_and_restart(env, worker_hooks, monkeypatch, initial_mode):
     from utils.encrypted_sqlite import generate_key
     from utils.runner_observations import RunnerObservations
     from test_runner_observation_protocol import NOW, batch, policy, raw
@@ -126,6 +127,11 @@ def test_worker_holds_wal_across_ingest_and_restart(env, worker_hooks, monkeypat
     generate_key(key)
     store = RunnerObservations(database, key)
     store.initialize()
+    saved = {"targets": {}, "runners": {}, "fixture_marker": "retained"}
+    store.save(saved)
+    inode = database.stat().st_ino
+    with store.storage.connect() as connection:
+        assert connection.execute(f"PRAGMA journal_mode = {initial_mode}").fetchone()[0] == initial_mode
     files = [Path(str(database) + suffix) for suffix in ("-wal", "-shm")]
     monkeypatch.setattr("utils.shared_db_access.configured_access", lambda _: SimpleNamespace(readers={2002}))
 
@@ -148,13 +154,17 @@ except EncryptedDatabaseError:
 
     start, exit_worker = worker_hooks["post_worker_init"], worker_hooks["worker_exit"]
     assert not any(path.exists() for path in files)
-    assert read_as_console() is None
+    assert read_as_console() == (saved if initial_mode == "delete" else None)
     workers = [SimpleNamespace() for _ in range(2)]
     try:
-        for worker in workers:
-            start(worker)
+        start(workers[0])
         assert all(path.exists() for path in files)
+        assert database.stat().st_ino == inode
+        assert read_as_console() == saved
         store.ingest(raw(batch()), policy(), received_at=NOW)
+        assert all(path.exists() for path in files)
+        assert read_as_console()["targets"]["first"]["inventory"]["data"][0]["id"] == 7
+        start(workers[1])
         exit_worker(None, workers[0])
         assert read_as_console()["targets"]["first"]["inventory"]["data"][0]["id"] == 7
     finally:
@@ -169,3 +179,27 @@ except EncryptedDatabaseError:
         assert read_as_console()["targets"]["first"]["inventory"]["data"][0]["id"] == 7
     finally:
         exit_worker(None, replacement)
+
+
+def test_worker_does_not_change_journal_mode_for_unsupported_schema(env, worker_hooks, monkeypatch):
+    from utils.encrypted_sqlite import EncryptedDatabaseError, generate_key
+    from utils.runner_observations import RunnerObservations
+
+    database = Path(env["RESULT_SERVER_RUNNER_MONITOR_DB_PATH"])
+    key = Path(env["RESULT_SERVER_RUNNER_MONITOR_KEY_FILE"])
+    for folder in (database.parent, key.parent):
+        folder.mkdir(mode=0o700, exist_ok=True)
+    generate_key(key)
+    store = RunnerObservations(database, key)
+    store.initialize()
+    with store.storage.connect() as connection:
+        assert connection.execute("PRAGMA journal_mode = DELETE").fetchone()[0] == "delete"
+        connection.execute("PRAGMA user_version = 2")
+    monkeypatch.setattr("utils.shared_db_access.configured_access", lambda _: SimpleNamespace(readers={2002}))
+    worker = SimpleNamespace()
+    with pytest.raises(EncryptedDatabaseError, match="Runner observation schema is unsupported"):
+        worker_hooks["post_worker_init"](worker)
+    with store.storage.connect(readonly=True) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert vars(worker) == {}

@@ -39,9 +39,11 @@ class RunnerObservations:
     def hold_wal(self):
         """Prepare WAL with the writer's permissions and keep an idle connection."""
         with self.storage.connect() as conn:
-            if conn.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
-                raise EncryptedDatabaseError("Runner observation storage requires WAL")
             self._schema(conn)
+            if conn.execute("PRAGMA journal_mode = WAL").fetchone()[0] != "wal":
+                raise EncryptedDatabaseError("Runner observation storage could not enable WAL")
+            # Enter WAL on the retained connection, not only on the readiness probe.
+            conn.execute("SELECT 1 FROM runner_observations LIMIT 1").fetchone()
             # Validate the generated sidecars and a fresh read before serving.
             with self.storage.connect(readonly=True) as ready:
                 self._schema(ready)
