@@ -16,7 +16,7 @@ TEST_GROUPS = (
     ("test_budget_routes.py", "test_budget_group_routes.py"),
     ("test_budget_registry.py", "test_budget_groups.py", "test_db_migrations.py",
      "test_runner_observations.py", "test_runner_observation_ingest_storage.py",
-     "test_runner_observation_handoff.py", "test_budget_profile_preview.py",
+     "test_runner_observation_handoff.py", "test_runner_observation_worker_storage.py", "test_budget_profile_preview.py",
      "test_budget_pipeline.py", "test_budget_profile_binding.py", "test_budget_ownership.py",
      "test_sqlcipher_runtime_report.py", "test_cx_persistence.py", "test_document_snapshot.py",
      "test_estimated_list_page.py", "test_encrypted_publication.py", "test_execution_evidence.py",
