@@ -16,6 +16,7 @@ def test_groups_keep_the_existing_sqlcipher_selection_once():
         "test_budget_registry.py", "test_budget_routes.py", "test_budget_groups.py",
         "test_budget_group_routes.py", "test_db_migrations.py", "test_runner_observations.py",
         "test_runner_observation_ingest_storage.py", "test_runner_observation_handoff.py",
+        "test_runner_observation_worker_storage.py",
         "test_budget_profile_preview.py", "test_budget_pipeline.py",
         "test_budget_profile_binding.py", "test_budget_ownership.py", "test_sqlcipher_runtime_report.py",
         "test_cx_persistence.py", "test_document_snapshot.py", "test_estimated_list_page.py",
@@ -26,6 +27,19 @@ def test_groups_keep_the_existing_sqlcipher_selection_once():
     assert not set(first) & set(second)
     assert len(first + second) == len(set(first + second))
     assert set(first + second) == expected
+
+
+def test_worker_storage_is_exclusive_to_the_encrypted_runner(monkeypatch):
+    import run_result_server_tests as ordinary
+
+    worker_test = "test_runner_observation_worker_storage.py"
+    assert sum(group.count(worker_test) for group in runner.TEST_GROUPS) == 1
+    assert all(worker_test not in {path.name for path in group}
+               for group in ordinary.split_test_files(SCRIPT.parent, 4))
+    captured = []
+    monkeypatch.setattr(ordinary.pytest, "main", lambda args: captured.extend(args) or 0)
+    assert ordinary.main(["runner", "-q"]) == 0
+    assert f"--ignore={SCRIPT.parent / worker_test}" in captured
 
 
 @pytest.mark.parametrize("shard", [None, 0, 1])
