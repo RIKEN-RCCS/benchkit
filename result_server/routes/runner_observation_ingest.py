@@ -58,7 +58,7 @@ def ingest():
         return jsonify(error="observation_configuration_unavailable"), 503
     try:
         policy = authenticate_observation_key(request.headers.get("X-Collector-Key"), sources)
-        enforce_rate_limit(redis_conn=current_app.config.get("REDIS_CONN"),
+        enforce_rate_limit(redis_conn=current_app.config.get("SECURITY_STATE", current_app.config.get("REDIS_CONN")),
                            key_suffix="source:" + policy.source_id, max_per_minute=20, scope="runner_observation")
         if request.mimetype != "application/json" or request.headers.get("Content-Encoding", "identity") != "identity":
             return jsonify(error="unsupported_media_type"), 415

@@ -108,6 +108,34 @@ def test_target_catalog_does_not_fall_back_to_a_portal_repo(env):
         create_app(env)
 
 
+def test_explicit_sqlcipher_does_not_require_a_redis_socket(env):
+    from utils.runner_observation_service import service_settings
+
+    env.pop("RESULT_SERVER_RUNNER_OBSERVATION_REDIS_SOCKET")
+    env.update(RESULT_SERVER_OBSERVATION_STATE_BACKEND="sqlcipher",
+               RESULT_SERVER_OBSERVATION_SECURITY_DB="/example/security/guards.db",
+               RESULT_SERVER_OBSERVATION_SECURITY_KEY_FILE="/example/keys/guards.key")
+    settings = service_settings(env)
+    assert settings.redis_socket is None
+    assert settings.security_db == env["RESULT_SERVER_OBSERVATION_SECURITY_DB"]
+    assert settings.security_key == env["RESULT_SERVER_OBSERVATION_SECURITY_KEY_FILE"]
+
+
+@pytest.mark.parametrize("overrides", [
+    {"RESULT_SERVER_OBSERVATION_STATE_BACKEND": "unknown"},
+    {"RESULT_SERVER_OBSERVATION_SECURITY_KEY_FILE": ""},
+    {"RESULT_SERVER_OBSERVATION_SECURITY_KEY_FILE": "/example/security/guards.key"},
+    {"RESULT_SERVER_OBSERVATION_SECURITY_DB": "/example/keys/guards.key"},
+])
+def test_invalid_sqlcipher_settings_do_not_fall_back_to_redis(env, overrides):
+    env.update(RESULT_SERVER_OBSERVATION_STATE_BACKEND="sqlcipher",
+               RESULT_SERVER_OBSERVATION_SECURITY_DB="/example/security/guards.db",
+               RESULT_SERVER_OBSERVATION_SECURITY_KEY_FILE="/example/keys/guards.key")
+    env.update(overrides)
+    with pytest.raises(ObservationServiceError):
+        create_app(env)
+
+
 def test_factory_does_not_initialize_or_connect(env, monkeypatch, tmp_path):
     from utils import encrypted_sqlite
     import sqlite3

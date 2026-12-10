@@ -6,6 +6,8 @@ from flask import Flask, jsonify, request
 import redis
 
 from routes.runner_observation_ingest import register_runner_observation_ingest
+from utils.encrypted_sqlite import EncryptedDatabaseError
+from utils.observation_security import open_observation_security
 from utils.portal_access import register_public_portal_guard
 from utils.runner_observation_service import ObservationServiceError, service_settings
 
@@ -17,8 +19,6 @@ def create_app(env=None):
     app.config.update(
         PUBLIC_PORTAL_MODE=False,
         AUTH_REQUIRES_REDIS=True,
-        REDIS_CONN=redis.Redis(unix_socket_path=settings.redis_socket,
-                              socket_connect_timeout=5, socket_timeout=5),
         REDIS_PREFIX=settings.redis_prefix,
         RUNNER_MONITOR_DB_PATH=settings.database,
         RUNNER_MONITOR_KEY_FILE=settings.key_file,
@@ -26,6 +26,14 @@ def create_app(env=None):
     register_runner_observation_ingest(app, settings.url_prefix, env=source)
     if not app.config["RUNNER_OBSERVATION_SOURCES"]:
         raise ObservationServiceError()
+    if settings.security_db is None:
+        app.config["REDIS_CONN"] = redis.Redis(unix_socket_path=settings.redis_socket,
+                                              socket_connect_timeout=5, socket_timeout=5)
+    else:
+        try:
+            app.config["SECURITY_STATE"] = open_observation_security(settings.security_db, settings.security_key)
+        except EncryptedDatabaseError:
+            raise ObservationServiceError() from None
     register_public_portal_guard(app)
 
     @app.before_request
