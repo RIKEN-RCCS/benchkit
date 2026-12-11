@@ -11,6 +11,10 @@ import sys
 from urllib.parse import urlsplit
 
 
+DISTRIBUTION = "sqlcipher3"
+LEGACY_DISTRIBUTION = "sqlcipher3-binary"
+
+
 def runtime_versions():
     from sqlcipher3 import dbapi2
 
@@ -26,32 +30,53 @@ def runtime_versions():
                 raise ValueError("Runtime version is unavailable")
             versions[name] = row[0]
         versions["sqlite_version"] = connection.execute("SELECT sqlite_version()").fetchone()[0]
+        temp_store = [option for (option,) in connection.execute("PRAGMA compile_options")
+                      if option.startswith("TEMP_STORE=")]
+        if temp_store not in (["TEMP_STORE=2"], ["TEMP_STORE=3"]):
+            raise ValueError("SQLCipher must support in-memory temporary storage")
+        versions["sqlite_temp_store"] = int(temp_store[0][-1])
         return versions
     finally:
         connection.close()
 
 
+def require_fixed_runtime(runtime):
+    # The pinned wheel is on the main release line, not a backported SQLite build.
+    for name, minimum in (("cipher_version", (4, 14, 0)), ("sqlite_version", (3, 51, 3))):
+        match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?: .+)?", runtime[name])
+        if not match or tuple(map(int, match.groups())) < minimum:
+            raise ValueError("Runtime does not meet the WAL-reset fix baseline")
+
+
 def build_record(install_report):
     entries = [item for item in install_report["install"]
-               if item["metadata"]["name"].lower().replace("_", "-") == "sqlcipher3-binary"]
+               if item["metadata"]["name"].lower().replace("_", "-") == DISTRIBUTION]
     if len(entries) != 1:
         raise ValueError("Expected one installed SQLCipher wheel")
     entry = entries[0]
-    version = importlib.metadata.version("sqlcipher3-binary")
+    try:
+        importlib.metadata.version(LEGACY_DISTRIBUTION)
+    except importlib.metadata.PackageNotFoundError:
+        pass
+    else:
+        raise ValueError("Both distributions provide the sqlcipher3 import")
+    version = importlib.metadata.version(DISTRIBUTION)
     if entry["metadata"]["version"] != version:
         raise ValueError("Installed distribution does not match the install report")
     download = entry["download_info"]
     filename = urlsplit(download["url"]).path.rsplit("/", 1)[-1]
     digest = download["archive_info"]["hashes"]["sha256"]
-    if not re.fullmatch(r"sqlcipher3_binary-[A-Za-z0-9_.+-]+\.whl", filename):
+    if not re.fullmatch(r"sqlcipher3-[A-Za-z0-9_.+-]+\.whl", filename):
         raise ValueError("Expected a wheel filename")
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("Expected a SHA-256 digest")
+    runtime = runtime_versions()
+    require_fixed_runtime(runtime)
     return {
         "python_version": platform.python_version(),
-        "distribution": {"name": "sqlcipher3-binary", "version": version},
+        "distribution": {"name": DISTRIBUTION, "version": version},
         "wheel": {"filename": filename, "sha256": digest},
-        "runtime": runtime_versions(),
+        "runtime": runtime,
     }
 
 
