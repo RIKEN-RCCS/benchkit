@@ -51,8 +51,11 @@ Unsupported artifacts fail rather than falling back to a source build.
 An already-installed distribution is not revalidated by this command; use a fresh
 environment for artifact verification and compare installed files separately.
 
-This uses the [sqlcipher3 maintainer's binary distribution](https://github.com/coleifer/sqlcipher3),
-not a Python standard-library feature. Other platforms need a vetted
+This uses the [self-contained sqlcipher3 wheels](https://github.com/coleifer/sqlcipher3),
+not a Python standard-library feature. The reviewed wheels require Linux x86-64
+with glibc 2.28 or newer. Use a fresh environment when replacing
+`sqlcipher3-binary`: both distributions provide the `sqlcipher3` import and
+must not be installed together. Other platforms need a vetted
 `sqlcipher3` build with SQLCipher >=4.5.1,<5 and `SQLITE_TEMP_STORE=2` or `3`.
 Operators select a supported build for their platform and apply and test
 applicable security updates, including updates to its bundled components.
@@ -66,14 +69,16 @@ their installed versions, security updates, and operational records privately.
 Do not include keys or credentials in those records.
 
 For a dependency update, review each supported wheel from the
-[release metadata](https://pypi.org/pypi/sqlcipher3-binary/0.6.0/json), compare its
+[release metadata](https://pypi.org/pypi/sqlcipher3/json), compare its
 downloaded SHA-256 with the published digest, check upstream release and security
 notes, and replace the version and hashes together. Run the encrypted database
 tests on both supported Python versions in fresh environments. A matching hash
 identifies an artifact; it does not guarantee absence of vulnerabilities.
 These requirements do not vendor the wheels or their source code into this repository.
 
-The encrypted database CI job records the installed wheel filename and SHA-256
+The encrypted database CI job rejects a runtime below SQLCipher 4.14.0 or
+SQLite 3.51.3 (the WAL-reset fix baseline for these wheels) and validates
+in-memory temporary storage support. It records the installed wheel filename and SHA-256
 from pip's installation report, along with the Python, SQLCipher, SQLite, and
 crypto provider versions, for each supported Python version. The runtime probe
 uses an in-memory database and an ephemeral key; it does not open configured

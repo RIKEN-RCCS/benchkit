@@ -106,7 +106,7 @@ jobs:
         run: |
           python -m pip install -r requirements-result-server.txt
           python -m pip install --report "$RUNNER_TEMP/sqlcipher-install.json" -r requirements-budget-db.txt
-      - name: Record SQLCipher wheel and runtime versions
+      - name: Validate and record the SQLCipher wheel and runtime
         if: steps.scope.outputs.full == 'true'
         run: python result_server/tests/report_sqlcipher_runtime.py "$RUNNER_TEMP/sqlcipher-install.json"
       - name: Require SQLCipher and run encrypted database tests
