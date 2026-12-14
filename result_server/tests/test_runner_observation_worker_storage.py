@@ -1,5 +1,6 @@
 """SQLCipher-backed worker lifecycle tests for the encrypted database suite."""
 
+from contextlib import contextmanager
 import json
 from datetime import datetime
 import os
@@ -34,6 +35,49 @@ def guard_store(env, tmp_path):
         connection.execute("CREATE INDEX guard_expiry ON cx_values(expires)")
         connection.execute("PRAGMA user_version=1")
     return store
+
+
+@pytest.mark.parametrize("mode", ["delete", "wal", "unknown"])
+def test_sqlcipher_guard_reports_mode_once_using_existing_startup_read(env, guard_store, mode, monkeypatch, caplog):
+    from observation_app import create_app
+    from sqlcipher3 import dbapi2
+    from utils.observation_security import ObservationGuardStorage, open_observation_security
+
+    if mode == "delete":
+        with guard_store.connect() as connection:
+            assert connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0] == mode
+    state, _ = open_observation_security(guard_store.path, guard_store.key_file)
+    assert state.claim_once("private-fixture-marker", 3600)
+    before = guard_store.path.read_bytes()
+    checked = []
+    normal_open = ObservationGuardStorage._connect
+
+    class QueryFailure:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def execute(self, sql, *args):
+            if sql == "PRAGMA main.journal_mode":
+                raise dbapi2.OperationalError("private-fixture-error")
+            return self.connection.execute(sql, *args)
+
+    @contextmanager
+    def counted(self, *, readonly=False):
+        checked.append(readonly)
+        with normal_open(self, readonly=readonly) as connection:
+            yield QueryFailure(connection) if mode == "unknown" else connection
+
+    monkeypatch.setattr(ObservationGuardStorage, "_connect", counted)
+    with caplog.at_level("INFO", logger="gunicorn.error"):
+        app = create_app(env)
+        assert checked == [True]
+        assert app.config["SECURITY_STATE"].get("private-fixture-marker") == 1
+    assert [r.getMessage() for r in caplog.records if r.name == "gunicorn.error"] == [
+        "observation_guard_journal_mode=" + mode,
+    ]
+    assert guard_store.path.read_bytes() == before
+    with guard_store.connect(readonly=True) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == ("wal" if mode == "unknown" else mode)
 
 
 def test_existing_sqlcipher_rate_limit_survives_a_new_app(env, guard_store, monkeypatch):
