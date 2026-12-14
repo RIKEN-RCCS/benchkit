@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "databases": {
+    "/example/state/observations.sqlite3": {
+      "writers": [1500],
+      "readers": [1501]
+    }
+  }
+}
