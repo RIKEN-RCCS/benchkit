@@ -35,6 +35,7 @@ def main(argv=None):
             if args.command == "init":
                 store.initialize()
             elif args.command == "collect":
+                store.require_delete()
                 targets = configured_monitor_targets()
                 # Lock the existing DB inode across the entire network collection.
                 # Web readers still see the previous committed snapshot.
@@ -54,6 +55,7 @@ def main(argv=None):
                 print(f"Runner observations: {len(snapshot['targets'])} targets, "
                       f"{len(snapshot['runners'])} runners, {failures} unavailable observations")
                 return 1 if failures else 0
+            store.require_delete()
             store.storage.check()
             store.read()
             if args.command == "backup":

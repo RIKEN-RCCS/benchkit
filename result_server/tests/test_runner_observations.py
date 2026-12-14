@@ -39,8 +39,11 @@ def test_encrypted_snapshot_backup_and_wrong_key(observations, tmp_path):
     assert b"Example runner" not in data
     assert observations.read()["targets"].keys() == {"first", "second"}
     backup = tmp_path / "backup" / "snapshot.db"
+    observations.require_delete()
     observations.storage.backup(backup)
-    assert RunnerObservations(backup, observations.storage.key_file).read() == observations.read()
+    restored = RunnerObservations(backup, observations.storage.key_file)
+    restored.require_delete()
+    assert restored.read() == observations.read()
     wrong = tmp_path / "keys" / "wrong.key"
     generate_key(wrong)
     with pytest.raises(EncryptedDatabaseError):
