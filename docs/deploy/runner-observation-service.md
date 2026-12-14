@@ -55,10 +55,17 @@ Result API key; the receiver holds its SHA-256, not the delivery credential.
 Keep configuration/key/state directories private and credential files mode 600.
 Give only the receiver access to the observation DB/key; the Collector needs
 neither. Provision the store and keys separately after approval using the existing
-explicit lifecycle tools. The factory does not create a database, migrate a schema,
-read an encryption key or connect to Redis during startup. Syntactic configuration
+explicit lifecycle tools. The factory does not create or migrate the observation
+store or connect to Redis during startup. Syntactic configuration
 validation is not proof that referenced files, certificates or Redis are usable.
 Verify permissions, integrity and recovery on isolated fixtures first.
+
+The Runner observation lifecycle creates the store in SQLite `DELETE` journal
+mode. Gunicorn checks this mode when each worker starts and refuses other modes
+without converting the store. Prepare any older WAL store separately, with
+writers stopped and a consistent encrypted backup, before starting the receiver.
+This requirement does not apply to the receiver's separate security state or
+other Portal databases.
 
 From the release's `result_server` directory, select the compatible receiver
 environment and use the same settings for Gunicorn and the WSGI factory:

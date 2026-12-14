@@ -193,7 +193,7 @@ def test_gunicorn_configuration_and_factory_share_settings(env, monkeypatch):
     config = Config()
     for key in ("bind", "certfile", "keyfile", "workers", "timeout", "graceful_timeout",
                 "preload_app", "accesslog", "errorlog", "forwarded_allow_ips", "secure_scheme_headers",
-                "post_worker_init", "worker_exit"):
+                "post_worker_init"):
         config.set(key, values[key])
     assert config.bind == ["127.0.0.1:8810"] and config.workers == 1
     assert config.accesslog is None and config.secure_scheme_headers == {}
@@ -212,11 +212,15 @@ def worker_hooks(env, monkeypatch):
     return runpy.run_path(str(ROOT / "result_server/observation_gunicorn.py"))
 
 
-def test_worker_without_reader_policy_does_not_touch_db(worker_hooks):
+def test_worker_without_reader_policy_still_checks_journal(worker_hooks, monkeypatch):
+    from utils.runner_observations import RunnerObservations
+
+    checked = []
+    monkeypatch.setattr(RunnerObservations, "require_delete", lambda store: checked.append(store.storage.path))
     worker = SimpleNamespace()
     worker_hooks["post_worker_init"](worker)
     assert vars(worker) == {}
-    worker_hooks["worker_exit"](None, worker)
+    assert len(checked) == 1
 
 
 @pytest.mark.parametrize("portal_stubs_first", [False, True])

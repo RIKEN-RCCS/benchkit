@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 import json
@@ -15,7 +14,7 @@ from .runner_observation_protocol import apply_batch
 
 class RunnerObservations:
     def __init__(self, path, key_file):
-        self.storage = EncryptedSQLite(path, key_file)
+        self.storage = EncryptedSQLite(path, key_file, create_journal="delete")
 
     def initialize(self):
         with self.storage.connect(create=True) as conn:
@@ -35,19 +34,16 @@ class RunnerObservations:
             self._schema(conn)
             return self._read_snapshot(conn)
 
-    @contextmanager
-    def hold_wal(self):
-        """Prepare WAL with the writer's permissions and keep an idle connection."""
-        with self.storage.connect() as conn:
+    @staticmethod
+    def _require_delete(conn):
+        if conn.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
+            raise EncryptedDatabaseError("Runner observation storage requires DELETE journal mode")
+
+    def require_delete(self):
+        """Check an existing store without changing its mode or retaining a connection."""
+        with self.storage.connect(readonly=True) as conn:
             self._schema(conn)
-            if conn.execute("PRAGMA journal_mode = WAL").fetchone()[0] != "wal":
-                raise EncryptedDatabaseError("Runner observation storage could not enable WAL")
-            # Enter WAL on the retained connection, not only on the readiness probe.
-            conn.execute("SELECT 1 FROM runner_observations LIMIT 1").fetchone()
-            # Validate the generated sidecars and a fresh read before serving.
-            with self.storage.connect(readonly=True) as ready:
-                self._schema(ready)
-            yield
+            self._require_delete(conn)
 
     @staticmethod
     def _read_snapshot(conn):
@@ -63,6 +59,7 @@ class RunnerObservations:
     def ingest(self, raw, policy, *, received_at):
         """Serialize API writers and commit cursor and snapshot as one value."""
         with self.storage.connect() as conn:
+            self._require_delete(conn)
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 self._schema(conn)
@@ -74,6 +71,7 @@ class RunnerObservations:
 
     def save(self, snapshot):
         with self.storage.connect() as conn:
+            self._require_delete(conn)
             self._schema(conn)
             conn.execute("UPDATE runner_observations SET data=? WHERE id=1", (json.dumps(snapshot),))
             conn.commit()

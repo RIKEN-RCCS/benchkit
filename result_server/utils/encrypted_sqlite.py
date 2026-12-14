@@ -79,9 +79,12 @@ class EncryptedSQLite:
     schema lifecycle and authorization. No keys or open connections are cached.
     """
 
-    def __init__(self, path: str | Path, key_file: str | Path):
+    def __init__(self, path: str | Path, key_file: str | Path, *, create_journal: str = "wal"):
+        if create_journal not in ("wal", "delete"):
+            raise EncryptedDatabaseError("Invalid journal mode for database creation")
         self.path = Path(path).absolute()
         self.key_file = Path(key_file).absolute()
+        self._create_journal = create_journal
         if self.path.parent == self.key_file.parent:
             raise EncryptedDatabaseError("Keep the key outside the database directory")
 
@@ -196,7 +199,7 @@ class EncryptedSQLite:
             conn.row_factory = db.Row
             conn.execute("PRAGMA foreign_keys = ON")
             if create:
-                if conn.execute("PRAGMA journal_mode = WAL").fetchone()[0] != "wal":
+                if conn.execute(f"PRAGMA journal_mode = {self._create_journal}").fetchone()[0] != self._create_journal:
                     raise EncryptedDatabaseError("Could not enable the database journal")
             conn.execute("PRAGMA synchronous = FULL")
             if readonly:
@@ -225,7 +228,7 @@ class EncryptedSQLite:
 
     def backup(self, destination: str | Path) -> None:
         """Take a consistent encrypted backup; key material is never copied."""
-        target = EncryptedSQLite(destination, self.key_file)
+        target = EncryptedSQLite(destination, self.key_file, create_journal=self._create_journal)
         with self.connect(readonly=True) as source:
             with target.connect(create=True) as output:
                 source.backup(output)
