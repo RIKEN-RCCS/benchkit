@@ -119,15 +119,17 @@ are trusted only under the single-nginx deployment model.
 
 ## Gunicorn
 
-Use Gunicorn 26.2.0 or newer within the 26.x series, as specified in
-`requirements-result-server.txt`. The
-[26.x release notes](https://gunicorn.org/2026-news/) describe HTTP parsing
-hardening, including duplicate header and truncated chunked-body rejection.
-Older requirements limited installations to 23.x; update the dependency
-environment and restart the application service to apply the change. This does
-not establish exploitability in any particular proxy configuration. Operators
-should check their installed
-version and proxy forwarding behavior, and retain strict HTTP parsing defaults.
+Use Gunicorn 27.0.0 or newer within the 27.x series (`>=27.0.0,<28.0`), as
+specified in [requirements-result-server.txt](../../requirements-result-server.txt).
+The [27.x release notes](https://gunicorn.org/2026-news/) describe stricter HTTP
+parsing, including rejection of requests whose `Transfer-Encoding` does not end
+with `chunked`, non-digit `Content-Length` values, and chunk data without CRLF.
+Clients sending `Transfer-Encoding: identity` must stop sending that header.
+Operators should check their installed version and proxy forwarding behavior,
+and retain strict HTTP parsing defaults. A requirements change does not update
+an existing service: dependency installation, worker replacement, and deployment
+acceptance are separate operator-controlled steps. These requirements do not
+establish exploitability in any particular proxy configuration.
 Custom deployments using the removed `eventlet` worker must select a supported
 worker before upgrading; the examples below use the default WSGI worker.
 
