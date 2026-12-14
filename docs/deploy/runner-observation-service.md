@@ -87,6 +87,11 @@ Invalid standalone configuration prevents factory startup with a fixed error.
 Missing/wrong/uninitialized storage or unavailable required Redis refuses
 requests without initializing storage or treating delivery as acknowledged.
 
+With the SQLCipher security-state backend, the regular worker startup logs
+`observation_guard_journal_mode` at INFO using the existing read-only Guard
+connection. It logs only the mode (or `unknown` if the query cannot report it)
+without changing the database mode or logging paths, key material, or Guard values.
+
 ## Collector and Scheduling
 
 Use the existing [Collector CLI](../runner-observation-protocol.md) with an

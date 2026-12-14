@@ -5,7 +5,16 @@ import json
 import time
 
 from .cx_security_state import EncryptedSecurityState
-from .encrypted_sqlite import EncryptedDatabaseError, EncryptedSQLite
+from .encrypted_sqlite import EncryptedDatabaseError, EncryptedSQLite, _driver
+
+
+def _reported_journal_mode(connection):
+    try:
+        row = connection.execute("PRAGMA main.journal_mode").fetchone()
+    except _driver().Error:
+        return "unknown"
+    mode = row[0] if row else None
+    return mode if mode in ("delete", "truncate", "persist", "memory", "wal", "off") else "unknown"
 
 
 class ObservationGuardStorage:
@@ -51,6 +60,8 @@ class ObservationGuardStorage:
 
 
 def open_observation_security(database, key):
-    state = EncryptedSecurityState(ObservationGuardStorage(database, key))
-    state.ping()
-    return state
+    storage = ObservationGuardStorage(database, key)
+    with storage._connect(readonly=True) as connection:
+        connection.execute("SELECT 1").fetchone()
+        mode = _reported_journal_mode(connection)
+    return EncryptedSecurityState(storage), mode

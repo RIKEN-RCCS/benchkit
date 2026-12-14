@@ -1,5 +1,6 @@
 """Observation-only WSGI factory; no Portal, session, Profile or trigger startup."""
 
+import logging
 import os
 
 from flask import Flask, jsonify, request
@@ -31,9 +32,11 @@ def create_app(env=None):
                                               socket_connect_timeout=5, socket_timeout=5)
     else:
         try:
-            app.config["SECURITY_STATE"] = open_observation_security(settings.security_db, settings.security_key)
+            state, mode = open_observation_security(settings.security_db, settings.security_key)
         except EncryptedDatabaseError:
             raise ObservationServiceError() from None
+        app.config["SECURITY_STATE"] = state
+        logging.getLogger("gunicorn.error").info("observation_guard_journal_mode=%s", mode)
     register_public_portal_guard(app)
 
     @app.before_request
