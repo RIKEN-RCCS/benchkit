@@ -197,7 +197,7 @@
             class="systems-filter-input"
             type="text"
             aria-label="Filter current systems"
-            placeholder="Filter systems by name, CPU, GPU, or memory"
+            placeholder="Filter by name, CPU, GPU, memory, or interconnect"
             oninput="applySystemFilters()"
         >
         <button type="button" class="systems-filter-chip active" data-filter="all" onclick="setSystemFilter('all')">All</button>
@@ -223,6 +223,7 @@
                     <th>GPU Name</th>
                     <th>GPU/node</th>
                     <th>Memory</th>
+                    <th>Node interconnect</th>
                 </tr>
             </thead>
             <tbody>
@@ -246,9 +247,10 @@
                     <td class="spec-cell" title="{{ info.gpu_name }}">{{ info.gpu_name }}</td>
                     <td class="numeric-cell">{{ info.gpu_per_node }}</td>
                     <td class="spec-cell">{{ info.memory }}</td>
+                    <td class="spec-cell">{{ info.node_interconnect | default('') }}</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="8">No systems listed.</td></tr>
+                <tr><td colspan="9">No systems listed.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

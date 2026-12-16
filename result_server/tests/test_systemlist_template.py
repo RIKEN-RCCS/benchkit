@@ -56,7 +56,8 @@ def test_systemlist_page_renders_summary_and_table():
     assert "Current systems" in html
     assert "systems-table" in html
     assert "systems-table-wrap" in html
-    assert "Filter systems by name, CPU, GPU, or memory" in html
+    assert "Filter by name, CPU, GPU, memory, or interconnect" in html
+    assert "<th>Node interconnect</th>" in html
     assert "GPU-enabled" in html
     assert "CPU-only" in html
     assert "Past systems" not in html
@@ -70,11 +71,11 @@ def test_public_catalog_separates_retired_systems_but_keeps_historical_queries(t
 
     catalog = tmp_path / "public-systems.csv"
     catalog.write_text(
-        "system,name,gpu_name,lifecycle_status,retirement_date,official_url\n"
-        "LegacyID,Official Former System,-,retired,2024-02-29,https://example.org/former\n"
-        "PendingID,Official Current System,Demo GPU,retirement_planned,2020-01-01,https://example.org/current\n"
-        "DefaultID,Default System,-,,,\n"
-        "UnknownStateID,Unknown State,-,misspelled,2024-02-30,javascript:alert(1)\n",
+        "system,name,gpu_name,lifecycle_status,retirement_date,official_url,node_interconnect\n"
+        "LegacyID,Official Former System,-,retired,2024-02-29,https://example.org/former,Tofu Interconnect D\n"
+        "PendingID,Official Current System,Demo GPU,retirement_planned,2020-01-01,https://example.org/current, InfiniBand NDR (200 Gbps) \n"
+        "DefaultID,Default System,-,,,,\n"
+        "UnknownStateID,Unknown State,-,misspelled,2024-02-30,javascript:alert(1),\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(system_info, "SYSTEM_INFO_CSV", str(catalog))
@@ -82,6 +83,8 @@ def test_public_catalog_separates_retired_systems_but_keeps_historical_queries(t
     monkeypatch.setattr(system_info, "_SYSTEM_INFO", info)
     monkeypatch.setattr(system_info, "_SYSTEM_ORDER", order)
     assert system_info.get_system_info("NotCataloged")["lifecycle_status"] == "unknown"
+    assert system_info.get_system_info("NotCataloged")["node_interconnect"] == ""
+    assert info["DefaultID"]["node_interconnect"] == ""
     assert info["UnknownStateID"]["retirement_date"] == info["UnknownStateID"]["official_url"] == ""
     page = system_info.systems_page_context()
     assert list(page["retired_systems"]) == ["LegacyID"]
@@ -118,6 +121,10 @@ def test_public_catalog_separates_retired_systems_but_keeps_historical_queries(t
         assert "Official Former System" not in current
         assert 'href="https://example.org/former"' in past and "LegacyID" in past
         assert 'datetime="2024-02-29"' in past and "data-system-row" not in past
+        assert '<td class="spec-cell">InfiniBand NDR (200 Gbps)</td>' in current
+        assert '<td class="spec-cell">Tofu Interconnect D</td>' in past
+        default_row = current.split("<strong>Default System</strong>", 1)[1].split("</tr>", 1)[0]
+        assert default_row.rstrip().endswith('<td class="spec-cell"></td>')
         assert "javascript:alert" not in html
         with client.session_transaction() as session:
             session.update(authenticated=True, user_email="reader@example.com")
@@ -131,3 +138,4 @@ def test_public_catalog_separates_retired_systems_but_keeps_historical_queries(t
             response = client.get(url)
             assert response.status_code == 200, url
             assert marker in response.text, url
+            assert "Tofu Interconnect D" not in response.text, url

@@ -46,6 +46,7 @@ def test_system_info_loader_sorts_sparse_orders_and_preserves_names(tmp_path, mo
     assert order == ["First", "SameOrder", "Later"]
     for row in rows:
         assert info[row["system"]]["gpu_name"] == row["gpu_name"]
+        assert info[row["system"]]["node_interconnect"] == ""
     monkeypatch.setattr(system_info, "_SYSTEM_INFO", info)
     monkeypatch.setattr(system_info, "_SYSTEM_ORDER", order)
     assert list(system_info.get_all_systems_info()) == order
@@ -66,7 +67,7 @@ def test_system_info_has_no_html_markup():
     rows = _load_system_info_rows()
 
     for row in rows:
-        for column in ("name", "cpu_name", "gpu_name", "memory"):
+        for column in ("name", "cpu_name", "gpu_name", "memory", "node_interconnect"):
             value = row[column]
             assert "<" not in value and ">" not in value, (
                 f"{row['system']} {column} should be plain text: {value}"

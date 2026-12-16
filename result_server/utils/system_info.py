@@ -75,6 +75,7 @@ def _load_csv():
                 "gpu_name": row.get("gpu_name", "-").strip(),
                 "gpu_per_node": row.get("gpu_per_node", "-").strip(),
                 "memory": row.get("memory", "-").strip(),
+                "node_interconnect": (row.get("node_interconnect") or "").strip(),
                 **_lifecycle_fields(row),
             }
 
@@ -97,6 +98,7 @@ def get_system_info(system_name):
             "gpu_name": "-",
             "gpu_per_node": "-",
             "memory": "-",
+            "node_interconnect": "",
             "lifecycle_status": "unknown",
             "retirement_date": "",
             "official_url": "",
