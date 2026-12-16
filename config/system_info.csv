@@ -1,30 +1,30 @@
-system,name,cpu_name,cpu_per_node,cpu_cores,gpu_name,gpu_per_node,memory,display_order,lifecycle_status,retirement_date,official_url
-RIKYU,RIKYU,NVIDIA Grace,2,72,NVIDIA B200,4,960 GiB + 692.8 GiB,1,unknown,,https://docs.r-ccs.riken.jp/rikyu/en/
-Fugaku,Supercomputer Fugaku,Fujitsu A64FX,1,48,-,-,32 GB,2,unknown,,https://www.r-ccs.riken.jp/en/fugaku/
-FugakuCN,FugakuCN,Fujitsu A64FX,1,48,-,-,32 GB,3,unknown,,
-MiyabiG,Miyabi-G,NVIDIA Grace,1,72,NVIDIA H100,1,120 GB,4,active,,https://www.cc.u-tokyo.ac.jp/en/guide/hpc/miyabi/index.php
-MiyabiC,Miyabi-C,Intel Xeon CPU Max 9480,2,56,-,-,128 GB,5,active,,https://www.cc.u-tokyo.ac.jp/en/guide/hpc/miyabi/index.php
-RC_GH200,RC_GH200,NVIDIA Grace,1,72,NVIDIA H100,1,120 GB,6,unknown,,
-RC_DGXSP,RC_DGXSP,Arm Cortex-X925 / Cortex-A725,1,20,NVIDIA GB10,1,128 GB,7,unknown,,
-RC_GENOA,RC_GENOA,AMD EPYC 9684X,2,96,-,-,768 GB,8,unknown,,
-RC_FX700,RC_FX700,Fujitsu A64FX,1,48,-,-,32 GB,9,unknown,,
-GenkaiA,Genkai (Node Group A),Intel Xeon Platinum 8490H,2,60,-,-,512 GiB,10,active,,https://www.cc.kyushu-u.ac.jp/scp/en/system/genkai/hardware/
-GenkaiB,Genkai (Node Group B),Intel Xeon Platinum 8490H,2,60,NVIDIA H100,4,1024 GiB,11,active,,https://www.cc.kyushu-u.ac.jp/scp/en/system/genkai/hardware/
-GenkaiC,Genkai (Node Group C),Intel Xeon Platinum 8480+,2,56,NVIDIA H100,8,8 TiB,12,active,,https://www.cc.kyushu-u.ac.jp/scp/en/system/genkai/hardware/
-Grand_C,Grand Chariot 2 (CPU nodes),Intel Xeon Gold 6548Y+,2,32,-,-,512 GiB,13,active,,https://www.hucc.hokudai.ac.jp/en/supercomputer/sc-overview/
-Grand_G,Grand Chariot 2 (GPU nodes),Intel Xeon Gold 6548Y+,2,32,NVIDIA H100,4,512 GiB,14,active,,https://www.hucc.hokudai.ac.jp/en/supercomputer/sc-overview/
-AOBA_A,AOBA-A,NEC SX-Aurora TSUBASA VH,1,24,NEC SX-Aurora TSUBASA Type 20B VE,8,640 GB,15,retirement_planned,,https://www.ss.cc.tohoku.ac.jp/n20261201-1/
-AOBA_B,AOBA-B,AMD EPYC 7702,2,64,-,-,256 GB,16,retirement_planned,,https://www.ss.cc.tohoku.ac.jp/n20261201-1/
-AOBA_S,AOBA-S,NEC SX-Aurora TSUBASA VH,1,64,NEC SX-Aurora TSUBASA Type 30A VE,8,256 GB + 768 GB,17,active,,https://www.ss.cc.tohoku.ac.jp/computer-system/
-Odyssey,Wisteria/BDEC-01 (Odyssey),Fujitsu A64FX,1,48,-,-,32 GiB,18,retirement_planned,2027-05-13,https://www.cc.u-tokyo.ac.jp/supercomputer/wisteria/service/end.php
-Aquarius,Wisteria/BDEC-01 (Aquarius),Intel Xeon Platinum 8360Y,2,36,NVIDIA A100,8,512 GiB,19,retirement_planned,2027-05-13,https://www.cc.u-tokyo.ac.jp/supercomputer/wisteria/service/end.php
-TSUBAME4,TSUBAME4.0 Supercomputer,AMD EPYC 9654,2,96,NVIDIA H100,4,768 GiB,20,active,,https://www.t4.cii.isct.ac.jp/docs/faq.en/general/
-Camphor3,Camphor 3 (System A),Intel Xeon CPU Max 9480,2,56,-,-,128 GiB,21,active,,https://www.iimc.kyoto-u.ac.jp/en/services/comp/supercomputer/system/specification
-Pegasus,Pegasus,Intel Xeon Platinum 8468,1,48,NVIDIA H100,1,128 GiB + 2 TiB PMem,22,active,,https://www.ccs.tsukuba.ac.jp/eng/supercomputers/
-Sirius,Sirius (PACS 12.0),AMD Instinct MI300A,4,24,AMD Instinct MI300A,4,512 GB HBM3,23,active,,https://www.ccs.tsukuba.ac.jp/eng/supercomputers/
-SQUID_CPU,SQUID (General purpose CPU nodes),Intel Xeon Platinum 8368,2,38,-,-,256 GB,24,retirement_planned,2027-06-30,https://www.hpc.cmc.osaka-u.ac.jp/en/news/20260514/
-SQUID_GPU,SQUID (GPU nodes),Intel Xeon Platinum 8368,2,38,NVIDIA A100,8,512 GB,25,retirement_planned,2027-06-30,https://www.hpc.cmc.osaka-u.ac.jp/en/news/20260514/
-SQUID_VECTOR,SQUID (Vector nodes),AMD EPYC 7402P,1,24,NEC SX-Aurora TSUBASA Type 20A VE,8,128 GB + 384 GB,26,retirement_planned,2027-06-30,https://www.hpc.cmc.osaka-u.ac.jp/en/news/20260514/
-OCTOPUS,OCTOPUS,Intel Xeon 6980P,2,128,-,-,768 GB,27,active,,https://www.hpc.cmc.osaka-u.ac.jp/octopus2.html
-Flow2_Type1,Flow 2.0 Type I Subsystem,AMD EPYC 9965,2,192,-,-,768 GiB,28,active,,https://www.hpci-office.jp/en/using_hpci/hardware_software_resource/2027
-Flow2_Type2,Flow 2.0 Type II Subsystem,NVIDIA Grace,2,72,NVIDIA B200,4,953.6 GiB,29,active,,https://www.hpci-office.jp/en/using_hpci/hardware_software_resource/2027
+system,name,cpu_name,cpu_per_node,cpu_cores,gpu_name,gpu_per_node,memory,display_order,lifecycle_status,retirement_date,official_url,node_interconnect
+RIKYU,RIKYU,NVIDIA Grace,2,72,NVIDIA B200,4,960 GiB + 692.8 GiB,1,unknown,,https://docs.r-ccs.riken.jp/rikyu/en/,InfiniBand XDR (800 Gbps)
+Fugaku,Supercomputer Fugaku,Fujitsu A64FX,1,48,-,-,32 GB,2,unknown,,https://www.r-ccs.riken.jp/en/fugaku/,Tofu Interconnect D
+FugakuCN,FugakuCN,Fujitsu A64FX,1,48,-,-,32 GB,3,unknown,,,
+MiyabiG,Miyabi-G,NVIDIA Grace,1,72,NVIDIA H100,1,120 GB,4,active,,https://www.cc.u-tokyo.ac.jp/en/guide/hpc/miyabi/index.php,InfiniBand NDR (200 Gbps)
+MiyabiC,Miyabi-C,Intel Xeon CPU Max 9480,2,56,-,-,128 GB,5,active,,https://www.cc.u-tokyo.ac.jp/en/guide/hpc/miyabi/index.php,InfiniBand NDR (200 Gbps)
+RC_GH200,RC_GH200,NVIDIA Grace,1,72,NVIDIA H100,1,120 GB,6,unknown,,,
+RC_DGXSP,RC_DGXSP,Arm Cortex-X925 / Cortex-A725,1,20,NVIDIA GB10,1,128 GB,7,unknown,,,
+RC_GENOA,RC_GENOA,AMD EPYC 9684X,2,96,-,-,768 GB,8,unknown,,,
+RC_FX700,RC_FX700,Fujitsu A64FX,1,48,-,-,32 GB,9,unknown,,,
+GenkaiA,Genkai (Node Group A),Intel Xeon Platinum 8490H,2,60,-,-,512 GiB,10,active,,https://www.cc.kyushu-u.ac.jp/scp/en/system/genkai/hardware/,InfiniBand NDR (200 Gbps)
+GenkaiB,Genkai (Node Group B),Intel Xeon Platinum 8490H,2,60,NVIDIA H100,4,1024 GiB,11,active,,https://www.cc.kyushu-u.ac.jp/scp/en/system/genkai/hardware/,InfiniBand NDR (400 Gbps)
+GenkaiC,Genkai (Node Group C),Intel Xeon Platinum 8480+,2,56,NVIDIA H100,8,8 TiB,12,active,,https://www.cc.kyushu-u.ac.jp/scp/en/system/genkai/hardware/,InfiniBand NDR (400 Gbps)
+Grand_C,Grand Chariot 2 (CPU nodes),Intel Xeon Gold 6548Y+,2,32,-,-,512 GiB,13,active,,https://www.hucc.hokudai.ac.jp/en/supercomputer/sc-overview/,InfiniBand NDR (400 Gbps)
+Grand_G,Grand Chariot 2 (GPU nodes),Intel Xeon Gold 6548Y+,2,32,NVIDIA H100,4,512 GiB,14,active,,https://www.hucc.hokudai.ac.jp/en/supercomputer/sc-overview/,InfiniBand NDR (400 Gbps)
+AOBA_A,AOBA-A,NEC SX-Aurora TSUBASA VH,1,24,NEC SX-Aurora TSUBASA Type 20B VE,8,640 GB,15,retirement_planned,,https://www.ss.cc.tohoku.ac.jp/n20261201-1/,InfiniBand HDR (200 Gbps)
+AOBA_B,AOBA-B,AMD EPYC 7702,2,64,-,-,256 GB,16,retirement_planned,,https://www.ss.cc.tohoku.ac.jp/n20261201-1/,InfiniBand HDR (200 Gbps)
+AOBA_S,AOBA-S,NEC SX-Aurora TSUBASA VH,1,64,NEC SX-Aurora TSUBASA Type 30A VE,8,256 GB + 768 GB,17,active,,https://www.ss.cc.tohoku.ac.jp/computer-system/,InfiniBand NDR (200 Gbps)
+Odyssey,Wisteria/BDEC-01 (Odyssey),Fujitsu A64FX,1,48,-,-,32 GiB,18,retirement_planned,2027-05-13,https://www.cc.u-tokyo.ac.jp/supercomputer/wisteria/service/end.php,Tofu Interconnect D
+Aquarius,Wisteria/BDEC-01 (Aquarius),Intel Xeon Platinum 8360Y,2,36,NVIDIA A100,8,512 GiB,19,retirement_planned,2027-05-13,https://www.cc.u-tokyo.ac.jp/supercomputer/wisteria/service/end.php,InfiniBand HDR (200 Gbps)
+TSUBAME4,TSUBAME4.0 Supercomputer,AMD EPYC 9654,2,96,NVIDIA H100,4,768 GiB,20,active,,https://www.t4.cii.isct.ac.jp/docs/faq.en/general/,InfiniBand NDR (200 Gbps)
+Camphor3,Camphor 3 (System A),Intel Xeon CPU Max 9480,2,56,-,-,128 GiB,21,active,,https://www.iimc.kyoto-u.ac.jp/en/services/comp/supercomputer/system/specification,InfiniBand NDR (400 Gbps)
+Pegasus,Pegasus,Intel Xeon Platinum 8468,1,48,NVIDIA H100,1,128 GiB + 2 TiB PMem,22,active,,https://www.ccs.tsukuba.ac.jp/eng/supercomputers/,InfiniBand NDR (200 Gbps)
+Sirius,Sirius (PACS 12.0),AMD Instinct MI300A,4,24,AMD Instinct MI300A,4,512 GB HBM3,23,active,,https://www.ccs.tsukuba.ac.jp/eng/supercomputers/,InfiniBand NDR (400 Gbps)
+SQUID_CPU,SQUID (General purpose CPU nodes),Intel Xeon Platinum 8368,2,38,-,-,256 GB,24,retirement_planned,2027-06-30,https://www.hpc.cmc.osaka-u.ac.jp/en/news/20260514/,InfiniBand HDR (200 Gbps)
+SQUID_GPU,SQUID (GPU nodes),Intel Xeon Platinum 8368,2,38,NVIDIA A100,8,512 GB,25,retirement_planned,2027-06-30,https://www.hpc.cmc.osaka-u.ac.jp/en/news/20260514/,InfiniBand HDR (200 Gbps)
+SQUID_VECTOR,SQUID (Vector nodes),AMD EPYC 7402P,1,24,NEC SX-Aurora TSUBASA Type 20A VE,8,128 GB + 384 GB,26,retirement_planned,2027-06-30,https://www.hpc.cmc.osaka-u.ac.jp/en/news/20260514/,InfiniBand HDR (200 Gbps)
+OCTOPUS,OCTOPUS,Intel Xeon 6980P,2,128,-,-,768 GB,27,active,,https://www.hpc.cmc.osaka-u.ac.jp/octopus2.html,InfiniBand NDR (200 Gbps)
+Flow2_Type1,Flow 2.0 Type I Subsystem,AMD EPYC 9965,2,192,-,-,768 GiB,28,active,,https://www.hpci-office.jp/en/using_hpci/hardware_software_resource/2027,InfiniBand NDR (200 Gbps)
+Flow2_Type2,Flow 2.0 Type II Subsystem,NVIDIA Grace,2,72,NVIDIA B200,4,953.6 GiB,29,active,,https://www.hpci-office.jp/en/using_hpci/hardware_software_resource/2027,InfiniBand NDR (200 Gbps)
