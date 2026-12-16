@@ -1,7 +1,7 @@
 {% extends "_results_base.html" %}
 
 {% block title %}Usage Report{% endblock %}
-{% block page_subtitle %}Review <strong>evidence maturity</strong>, profile operations, node-hour usage, and configuration checks across applications and systems.{% endblock %}
+{% block page_subtitle %}Review <strong>evidence maturity</strong>, profile operations, and node-hour usage across applications and systems.{% endblock %}
 
 {% block content %}
   <style>
@@ -182,11 +182,10 @@
       table-layout: fixed;
     }
     .evidence-snapshot-table th:nth-child(1) { width: 170px; }
-    .evidence-snapshot-table th:nth-child(2) { width: 160px; }
-    .evidence-snapshot-table th:nth-child(3) { width: 220px; }
-    .evidence-snapshot-table th:nth-child(4) { width: 210px; }
-    .evidence-snapshot-table th:nth-child(5) { width: 200px; }
-    .evidence-snapshot-table th:nth-child(6) { width: 260px; }
+    .evidence-snapshot-table th:nth-child(2) { width: 220px; }
+    .evidence-snapshot-table th:nth-child(3) { width: 210px; }
+    .evidence-snapshot-table th:nth-child(4) { width: 200px; }
+    .evidence-snapshot-table th:nth-child(5) { width: 260px; }
     .evidence-snapshot-table td {
       vertical-align: top;
       white-space: normal;
@@ -222,7 +221,6 @@
     {% if report == 'evidence' %}{% include '_usage_report_evidence_snapshot_section.html' %}
     {% elif report == 'profiles' %}{% include '_usage_report_profile_overview_section.html' %}
     {% elif report == 'performance' %}{% include '_usage_report_performance_telemetry_section.html' %}
-    {% elif report == 'configuration' %}{% include '_usage_report_configuration_checks.html' %}
     {% else %}{% include '_usage_report_node_hours_section.html' %}{% endif %}
   {% endif %}
 

@@ -179,7 +179,7 @@ def create_dev_app(base_dir):
     from utils.csrf import init_csrf
     from utils.portal_version import portal_version_info
     from utils.estimate_version_view import configure_estimate_version_check
-    from utils.system_info import get_all_systems_info, summarize_systems_info
+    from utils.system_info import systems_page_context
 
     app = Flask(__name__, template_folder="templates")
 
@@ -286,12 +286,7 @@ def create_dev_app(base_dir):
     register_runner_monitor(app)
 
     def systemlist():
-        systems_info = get_all_systems_info()
-        return render_template(
-            "systemlist.html",
-            systems_info=systems_info,
-            systems_summary=summarize_systems_info(systems_info),
-        )
+        return render_template("systemlist.html", **systems_page_context())
 
     app.add_url_rule("/systems", endpoint="systemlist", view_func=systemlist)
 

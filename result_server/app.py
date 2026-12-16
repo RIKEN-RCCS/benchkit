@@ -243,14 +243,9 @@ def create_app(prefix="", base_dir=None, *, instance_settings=None, public_porta
     _register_portal_blueprints(app, prefix, enable_runner_api=ingest_setting == "true")
 
     def systemlist():
-        from utils.system_info import get_all_systems_info, summarize_systems_info
+        from utils.system_info import systems_page_context
 
-        systems_info = get_all_systems_info()
-        return render_template(
-            "systemlist.html",
-            systems_info=systems_info,
-            systems_summary=summarize_systems_info(systems_info),
-        )
+        return render_template("systemlist.html", **systems_page_context())
 
     app.add_url_rule(f"{prefix}/systems", endpoint="systemlist", view_func=systemlist)
 

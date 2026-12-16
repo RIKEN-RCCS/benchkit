@@ -1,8 +1,16 @@
 import os
 import sys
+import json
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from test_support import build_portal_shell_app, install_portal_test_stubs
+from test_support import (
+    StaticAffiliationUserStore,
+    authorize_test_session,
+    build_portal_route_app,
+    build_portal_shell_app,
+    install_portal_test_stubs,
+)
 
 install_portal_test_stubs(include_otp=False)
 
@@ -45,13 +53,81 @@ def test_systemlist_page_renders_summary_and_table():
         )
 
     assert "Available Systems" in html
-    assert "Connected systems registered in the portal." in html
-    assert "Systems with GPU accelerators listed in" in html
+    assert "Current systems" in html
     assert "systems-table" in html
     assert "systems-table-wrap" in html
     assert "Filter systems by name, CPU, GPU, or memory" in html
     assert "GPU-enabled" in html
     assert "CPU-only" in html
-    assert "Hardware summaries are sourced from" in html
+    assert "Past systems" not in html
     assert "DemoSystem" in html
     assert "PeerSystem" in html
+
+
+def test_public_catalog_separates_retired_systems_but_keeps_historical_queries(tmp_path, monkeypatch):
+    from flask import render_template
+    from utils import system_info
+
+    catalog = tmp_path / "public-systems.csv"
+    catalog.write_text(
+        "system,name,gpu_name,lifecycle_status,retirement_date,official_url\n"
+        "LegacyID,Official Former System,-,retired,2024-02-29,https://example.org/former\n"
+        "PendingID,Official Current System,Demo GPU,retirement_planned,2020-01-01,https://example.org/current\n"
+        "DefaultID,Default System,-,,,\n"
+        "UnknownStateID,Unknown State,-,misspelled,2024-02-30,javascript:alert(1)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(system_info, "SYSTEM_INFO_CSV", str(catalog))
+    info, order = system_info._load_csv()
+    monkeypatch.setattr(system_info, "_SYSTEM_INFO", info)
+    monkeypatch.setattr(system_info, "_SYSTEM_ORDER", order)
+    assert system_info.get_system_info("NotCataloged")["lifecycle_status"] == "unknown"
+    assert info["UnknownStateID"]["retirement_date"] == info["UnknownStateID"]["official_url"] == ""
+    page = system_info.systems_page_context()
+    assert list(page["retired_systems"]) == ["LegacyID"]
+    assert page["systems_summary"]["total_count"] == 3
+
+    received, estimated = tmp_path / "received", tmp_path / "estimated"
+    received.mkdir()
+    estimated.mkdir()
+    uuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    result = f"result_20260410_120000_{uuid}.json"
+    estimate = f"estimate_20260410_120000_{uuid}.json"
+    (received / result).write_text(json.dumps({
+        "code": "historicapp", "system": "LegacyID", "Exp": "CASE0",
+        "FOM": 12, "FOM_unit": "s", "node_count": 2,
+    }), encoding="utf-8")
+    (estimated / estimate).write_text(json.dumps({
+        "code": "historicapp", "exp": "CASE0", "performance_ratio": 0.5,
+        "current_system": {"system": "LegacyID"}, "future_system": {"system": "PendingID"},
+    }), encoding="utf-8")
+    app = build_portal_route_app(
+        templates_dir=str(Path(__file__).resolve().parents[1] / "templates"),
+        received_dir=str(received), estimated_dir=str(estimated),
+        user_store=StaticAffiliationUserStore({"reader@example.com": ["dev"]}),
+    )
+    @app.get("/catalog-test")
+    def catalog_page():
+        return render_template("systemlist.html", **system_info.systems_page_context())
+
+    with app.test_client() as client:
+        html = client.get("/catalog-test").text
+        current, past = html.split('<details class="past-systems">')
+        assert "Official Current System" in current and "Retirement planned" in current
+        assert 'datetime="2020-01-01"' in current
+        assert "Official Former System" not in current
+        assert 'href="https://example.org/former"' in past and "LegacyID" in past
+        assert 'datetime="2024-02-29"' in past and "data-system-row" not in past
+        assert "javascript:alert" not in html
+        with client.session_transaction() as session:
+            session.update(authenticated=True, user_email="reader@example.com")
+            authorize_test_session(app, session)
+        for url, marker in (
+            ("/results/?system=LegacyID&search=1", "historicapp"),
+            ("/estimated/?system=LegacyID", "historicapp"),
+            (f"/results/detail/{result}", "LegacyID"),
+            (f"/estimated/detail/{estimate}", "LegacyID"),
+        ):
+            response = client.get(url)
+            assert response.status_code == 200, url
+            assert marker in response.text, url

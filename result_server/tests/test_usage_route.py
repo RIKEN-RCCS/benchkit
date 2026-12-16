@@ -98,6 +98,41 @@ class TestUsageRoute:
         assert "Usage Report" in resp.get_data(as_text=True)
         assert "no-store" in resp.headers.get("Cache-Control", "")
 
+    def test_usage_uses_saved_data_and_public_systems_without_pipeline_files(
+        self, client, tmp_dirs, monkeypatch
+    ):
+        from routes import results_usage_routes
+        from utils import app_support_matrix, site_diagnostics
+
+        def unexpected_read(*args, **kwargs):
+            pytest.fail("Usage tried to read current pipeline definitions")
+
+        monkeypatch.setattr(app_support_matrix, "load_registered_systems", unexpected_read)
+        monkeypatch.setattr(site_diagnostics, "_read_csv_rows", unexpected_read)
+        monkeypatch.setattr(results_usage_routes, "get_all_systems_info",
+                            lambda: {"demo-id": {"name": "Demo Computing System"}})
+        name = "result_20260401_123456_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json"
+        _write_result(tmp_dirs[0], name,
+                      {"code": "historical-app", "system": "old-id", "Exp": "CASE0", "FOM": 1})
+        _login_session(client, "admin@example.com", ["admin"])
+
+        form = client.get("/results/usage")
+        assert form.status_code == 200
+        assert 'value="demo-id">Demo Computing System</option>' in form.text
+        assert "historical-app" not in form.text
+        for report in ("node_hours", "profiles", "performance", "evidence"):
+            response = client.get("/results/usage", query_string={
+                "run": "1", "report": report, "fiscal_year": 2026,
+                "code": "historical-app", "system": "old-id",
+            })
+            assert response.status_code == 200
+            if report == "evidence":
+                assert name in response.text
+        csv_response = client.get("/results/usage/evidence-snapshot.csv?fiscal_year=2026")
+        assert csv_response.status_code == 200
+        assert "historical-app,old-id,unknown,not evaluated" in csv_response.text
+        assert client.get("/results/usage?report=configuration").status_code == 400
+
     def test_usage_page_shows_consolidated_evidence_snapshot(self, client, tmp_dirs):
         received, _ = tmp_dirs
         _write_result(
@@ -109,7 +144,7 @@ class TestUsageRoute:
         resp = client.get("/results/usage?run=1&report=evidence&fiscal_year=2026")
         assert resp.status_code == 200
         text = resp.get_data(as_text=True)
-        assert "Configuration Checks" in text
+        assert "Configuration Checks" not in text
         assert "Evidence Snapshot" in text
         assert "Result Evidence" in text
         assert "Profile / Estimate" in text
@@ -183,14 +218,6 @@ class TestUsageRoute:
                 "fiscal_year": 2025,
                 "period_filter": "",
                 "filtered_periods": ["FY2025"],
-                "site_diagnostics": {
-                    "registered_system_count": 0,
-                    "unused_systems": [],
-                    "missing_system_info": [],
-                    "missing_queue_definitions": [],
-                    "application_count": 0,
-                    "partial_support": [],
-                },
                 "profile_usage_overview": {"available": False, "rows": []},
                 "performance_telemetry": {"summary": {"result_count": 0}, "rows": []},
                 "evidence_snapshot": {
@@ -226,9 +253,9 @@ class TestUsageRoute:
         text = resp.get_data(as_text=True)
         assert resp.status_code == 200
         assert "Evidence Snapshot" in text
-        assert "Maturity Gaps" in text
+        assert "No evidence snapshot rows are available yet." in text
         assert 'class="section-title">Execution Timing Overview' not in text
-        assert "Evidence Snapshot:</strong> the roll-up and CSV export source" in text
+        assert "Evidence Snapshot:</strong> saved execution" in text
         assert "Input Status:</strong> None = no input_info" in text
         assert "Public Packet:</strong> current latest result status" in text
         assert "/results/usage/evidence-snapshot.csv" in text
@@ -282,8 +309,8 @@ class TestUsageRoute:
         assert "snapshot_time,benchkit_commit,code,system,configured" in text
         assert "public_result_available,latest_public_packet_file,latest_public_packet_time" in text
         assert "reuse_package_status,public_packet_status,public_packet_next_action" in text
-        assert "demoapp,DemoSystem" in text
-        assert "Decide whether to add this app/system condition" in text
+        assert "demoapp,DemoSystem,unknown,not evaluated" in text
+        assert "Decide whether to add this app/system condition" not in text
         assert "hit" in text
         assert "example.com/demoapp.git" not in text
 

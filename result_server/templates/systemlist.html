@@ -1,7 +1,7 @@
 {% extends "_results_base.html" %}
 
 {% block title %}Available Systems{% endblock %}
-{% block page_subtitle %}This page summarizes the systems currently connected to the CX portal for browsing, comparison, and onboarding guidance.{% endblock %}
+{% block page_subtitle %}Current and past systems in the CX Portal catalog.{% endblock %}
 
 {% block content %}
 <style>
@@ -72,11 +72,26 @@
         text-align: center;
         white-space: nowrap;
     }
-    .systems-footnote {
-        margin: 14px 0 0;
+    .system-name,
+    .system-status {
+        overflow-wrap: anywhere;
+    }
+    .system-id,
+    .system-status time {
+        display: block;
         color: #52606d;
-        line-height: 1.6;
-        font-size: 14px;
+        font-size: 13px;
+        margin-top: 4px;
+    }
+    .past-systems {
+        margin-top: 18px;
+        border-top: 1px solid #dce8ee;
+        padding-top: 12px;
+    }
+    .past-systems summary {
+        cursor: pointer;
+        font-weight: 600;
+        padding: 4px 0 10px;
     }
     .systems-controls {
         display: flex;
@@ -164,15 +179,15 @@
     <div class="systems-summary">
         <div class="summary-card">
             <span class="summary-value">{{ systems_summary.total_count }}</span>
-            <span class="summary-label">Connected systems registered in the portal.</span>
+            <span class="summary-label">Current systems</span>
         </div>
         <div class="summary-card">
             <span class="summary-value">{{ systems_summary.gpu_enabled_count }}</span>
-            <span class="summary-label">Systems with GPU accelerators listed in <code>system_info.csv</code>.</span>
+            <span class="summary-label">GPU-enabled</span>
         </div>
         <div class="summary-card">
             <span class="summary-value">{{ systems_summary.cpu_only_count }}</span>
-            <span class="summary-label">CPU-only systems available for benchmark onboarding and browsing.</span>
+            <span class="summary-label">CPU-only</span>
         </div>
     </div>
 
@@ -181,6 +196,7 @@
             id="systemFilterInput"
             class="systems-filter-input"
             type="text"
+            aria-label="Filter current systems"
             placeholder="Filter systems by name, CPU, GPU, or memory"
             oninput="applySystemFilters()"
         >
@@ -190,11 +206,17 @@
         <span id="systemsVisibleCount" class="systems-visible-count">{{ systems_summary.total_count }} visible</span>
     </div>
 
+    {% for entries, archived in [(systems_info, false), (retired_systems | default({}), true)] if not archived or entries %}
+    {% if archived %}
+    <details class="past-systems">
+        <summary>Past systems ({{ entries | length }})</summary>
+    {% endif %}
     <div class="systems-table-wrap">
         <table class="systems-table">
             <thead>
                 <tr>
                     <th>SYSTEM</th>
+                    <th>Status</th>
                     <th>CPU Name</th>
                     <th>CPU/node</th>
                     <th>CPU Core Count</th>
@@ -204,9 +226,20 @@
                 </tr>
             </thead>
             <tbody>
-                {% for system_name, info in systems_info.items() %}
-                <tr data-system-row data-system-type="{% if info.gpu_name != '-' %}gpu{% else %}cpu{% endif %}">
-                    <td title="{{ info.name }}"><strong>{{ info.name }}</strong></td>
+                {% for system_id, info in entries.items() %}
+                {% set status = info.lifecycle_status | default('active') %}
+                <tr{% if not archived %} data-system-row data-system-type="{{ 'gpu' if info.gpu_name and info.gpu_name != '-' else 'cpu' }}"{% endif %}>
+                    <td class="system-name">
+                        <strong>{% if info.official_url %}<a href="{{ info.official_url }}">{{ info.name }}</a>{% else %}{{ info.name }}{% endif %}</strong>
+                        {% if system_id != info.name %}<span class="system-id">{{ system_id }}</span>{% endif %}
+                    </td>
+                    <td class="system-status">
+                        {% if status == 'retired' %}Retired
+                        {% elif status == 'retirement_planned' %}Retirement planned
+                        {% elif status == 'active' %}Active
+                        {% else %}Unknown{% endif %}
+                        {% if info.retirement_date %}<time datetime="{{ info.retirement_date }}">{{ info.retirement_date }}</time>{% endif %}
+                    </td>
                     <td class="spec-cell" title="{{ info.cpu_name }}">{{ info.cpu_name }}</td>
                     <td class="numeric-cell">{{ info.cpu_per_node }}</td>
                     <td class="numeric-cell">{{ info.cpu_cores }}</td>
@@ -214,13 +247,14 @@
                     <td class="numeric-cell">{{ info.gpu_per_node }}</td>
                     <td class="spec-cell">{{ info.memory }}</td>
                 </tr>
+                {% else %}
+                <tr><td colspan="8">No systems listed.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-    <p class="systems-footnote">
-        Hardware summaries are sourced from <code>config/system_info.csv</code>. Use this page for quick orientation, then follow the onboarding guides when adding new systems or applications.
-    </p>
+    {% if archived %}</details>{% endif %}
+    {% endfor %}
     <div class="control-row systemlist-back-row">
         <button class="soft-button" onclick="history.back()">Back</button>
     </div>
