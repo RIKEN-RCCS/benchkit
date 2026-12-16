@@ -705,9 +705,9 @@ NewSystem,NewSystem,Example CPU,2,64,Example GPU,4,512GB,10
 ```
 
 - `system`
-  - `config/system.csv` や `list.csv` と同じ system 名を使います
+  - `config/system.csv` や `list.csv` と同じ固定IDを使います。表示名が変わっても、保存済みのResultやEstimateと照合できるよう変更しません
 - `name`
-  - 画面表示に使う名前です
+  - 画面表示に使うセンター公式の英語名です
 - `cpu_name`, `cpu_per_node`, `cpu_cores`
   - CPU 構成です
 - `gpu_name`, `gpu_per_node`
@@ -716,6 +716,13 @@ NewSystem,NewSystem,Example CPU,2,64,Example GPU,4,512GB,10
   - ノードあたりメモリ容量です
 - `display_order`
   - 一覧や比較画面での表示順です
+- `lifecycle_status`（任意）
+  - `active`、`retirement_planned`、`retired` のいずれかです。列や値がない既存の行は従来どおり通常一覧に表示します
+  - 公式に廃止を確認したシステムは `retired` にし、行を残します。Systemsの「Past systems」に移りますが、過去のResultやEstimateの検索には引き続き固定IDを使えます
+- `retirement_date`、`official_url`（任意）
+  - `YYYY-MM-DD` の予定日または確認済みの終了日と、センター公式ページへのHTTPSリンクです。予定日が過ぎても自動で `retired` にしません
+
+Portalで表示用のCSVを別置きする場合は `SYSTEM_INFO_CSV` にそのパスを設定します。公開するCSVには公開可能な表示情報のみを含めます。
 
 `system.csv` に追加したのに `system_info.csv` を追加しないと、実行自体は通っても UI 側で説明情報が欠けることがあります。
 

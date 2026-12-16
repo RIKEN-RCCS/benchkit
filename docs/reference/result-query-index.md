@@ -16,7 +16,7 @@ data, not another authoritative database or encrypted storage.
 - Node-Hours, Profile Operations, Performance Telemetry, Evidence Snapshot and
   its CSV share a read-only catalog snapshot within each report. SQL narrows
   periods/targets; existing calculation helpers consume small report records
-  without opening source JSON. Configuration Checks still read definitions.
+  without opening source JSON. Usage does not load pipeline definitions.
 - Node-hour rounding, native/cross accounting, filename-derived dates and fiscal
   boundaries are unchanged. Available fiscal years retain their historical
   period-only scope, independent of System/Application matches. Profile

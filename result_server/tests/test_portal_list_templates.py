@@ -13,7 +13,7 @@ def _usage_query_context(report):
     from routes.results_usage_routes import REPORTS
     return dict(reports=REPORTS, report=report, report_executed=True,
                 selection={'code': '', 'system': ''},
-                filter_options={'codes': [], 'systems': []})
+                system_options={})
 
 
 def test_results_template_renders_comparison_selection():
@@ -414,32 +414,15 @@ def test_usage_report_template_renders_search_box():
             period_type="fiscal_year",
             fiscal_year=2025,
             period_filter="",
-            site_diagnostics={
-                "registered_system_count": 1,
-                "unused_systems": [],
-                "missing_system_info": [],
-                "missing_queue_definitions": [],
-                "application_count": 0,
-                "partial_support": [],
-                "application_directory_count": 1,
-                "apps_missing_files": [{"app": "auxapp", "missing_files": ["run.sh"]}],
-                "apps_without_estimate": ["ffb"],
-                "apps_with_estimate_count": 1,
-                "unknown_listed_systems": [{"app": "auxapp", "system": "UNKNOWN_SYSTEM", "enabled_rows": 1, "disabled_rows": 0}],
-            },
             profile_usage_overview={"available": False, "rows": []},
         )
         html = render_template('usage_report.html', **context)
-        config_html = render_template('usage_report.html', **{**context, **_usage_query_context('configuration')})
 
     assert "Profile Operations Overview" in html
     assert "Execution Timing Overview" not in html
     assert "Find in report" in html
     assert "applyUsageSearch" in html
-    assert "Application Entry Points" in config_html
-    assert "auxapp is missing run.sh." in config_html
-    assert "ffb does not define" in config_html
-    assert "UNKNOWN_SYSTEM" in config_html
+    assert "Configuration Checks" not in html
 
 
 def test_profile_usage_overview_template_shows_snapshot_count_and_link():
@@ -834,8 +817,8 @@ def test_usage_report_evidence_snapshot_consolidates_coverage_and_quality():
     assert "Provenance" in html
     assert "Application/System Coverage" not in html
     assert "Latest Result Quality Details" not in html
-    assert "Evidence Snapshot:</strong> the roll-up and CSV export source" in html
-    assert "Configured:</strong> yes = enabled and implemented" in html
+    assert "Evidence Snapshot:</strong> saved execution" in html
+    assert "Configured:</strong>" not in html
     assert "Result Quality:</strong> missing = no result" in html
     assert "Reuse Package:</strong> complete = public packet eligible" in html
     assert "Public Packet:</strong> current latest result status" in html

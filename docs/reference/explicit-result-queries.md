@@ -18,7 +18,8 @@ searches in the same browser tab without loading all Results.
 
 Usage initially shows only report and target controls. Aggregate submits
 `run=1`; only the selected report is built. Reports are node-hours, profile
-operations, performance telemetry, evidence, and configuration checks.
+operations, performance telemetry, and evidence. Application IDs can be typed
+directly; system suggestions come from the public system catalog.
 Existing period/target query URLs remain executable. Changing a form field
 alone does not send a request. Clear returns to the unexecuted form.
 
@@ -27,9 +28,10 @@ Data reports use the selected fiscal year (April through March), optional month
 from the stored filenames, consistent with the existing usage accounting.
 Undated records cannot establish membership in the requested period and are
 not included. Estimate system selection refers to its recorded current system.
-Evidence output rows and CSV use the same selected scope. Configuration checks
-describe repository definitions, not historical executions; period controls do
-not turn them into historical configuration snapshots. Profile and trigger
+Evidence output rows and CSV use the same selected scope. The evidence report
+does not infer missing facts from current pipeline definitions; CSV configuration
+fields are retained for compatibility and report `unknown` / `not evaluated`.
+Repository configuration preflight remains in CI. Profile and trigger
 definitions and latest trigger observations remain current state, while their
 received Result counts and node-hours use the selected period.
 

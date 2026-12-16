@@ -26,16 +26,6 @@ def test_build_usage_report_context_builds_evidence_snapshot_context(monkeypatch
     )
     monkeypatch.setattr(
         usage_report_view,
-        "load_app_system_support_matrix",
-        lambda: (["DemoSystem"], [{"app": "demoapp", "systems": {}}]),
-    )
-    monkeypatch.setattr(
-        usage_report_view,
-        "build_site_diagnostics",
-        lambda: {"registered_system_count": 1},
-    )
-    monkeypatch.setattr(
-        usage_report_view,
         "build_profile_usage_overview",
         lambda directory, db_path: {"available": False, "rows": []},
     )
@@ -51,7 +41,7 @@ def test_build_usage_report_context_builds_evidence_snapshot_context(monkeypatch
     monkeypatch.setattr(
         usage_report_view,
         "build_evidence_snapshot",
-        lambda directory, estimated_dir, benchkit_commit, app_support_rows: {"rows": []},
+        lambda directory, estimated_dir, benchkit_commit: {"rows": []},
     )
 
     context = usage_report_view.build_usage_report_context(
@@ -64,7 +54,6 @@ def test_build_usage_report_context_builds_evidence_snapshot_context(monkeypatch
     assert context["period_type"] == "fiscal_year"
     assert context["fiscal_year"] == 2025
     assert context["filtered_periods"] == ["FY2025"]
-    assert context["site_diagnostics"] == {"registered_system_count": 1}
     assert context["profile_usage_overview"] == {"available": False, "rows": []}
     assert context["performance_telemetry"] == {
         "summary": {"result_count": 0},

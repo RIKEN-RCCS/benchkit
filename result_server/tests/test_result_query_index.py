@@ -526,14 +526,14 @@ def test_evidence_timestamp_ties_preserve_result_estimate_public_packet_and_csv(
         return sorted(names, reverse=reverse_listing) if Path(path) in (results, estimates) else names
 
     monkeypatch.setattr(os, 'listdir', controlled_listing)
-    support = [dict(app='demoapp', systems={'DemoSystem':{'status':'enabled'}})]
     generated_at = '2026-11-02T00:00:00Z'
     selection = dict(code='demoapp', system='DemoSystem', since=date(2026,4,1),
                      until=date(2027,4,1)) if filtered else None
-    kwargs = dict(selection=selection, app_support_rows=support, generated_at=generated_at)
+    kwargs = dict(selection=selection, generated_at=generated_at)
     expected = build_evidence_snapshot(str(results), str(estimates), **kwargs)
     assert len(expected['rows']) == 1
     row = expected['rows'][0]
+    assert row['configured'] == 'unknown'
     assert row['latest_result_file'] == records[2][0].name
     assert row['latest_result_exp'] == 'CASE3'
     assert row['latest_public_packet_file'] == records[1][0].name
@@ -551,8 +551,7 @@ def test_evidence_timestamp_ties_preserve_result_estimate_public_packet_and_csv(
     assert actual == expected
 
     def fixed_snapshot(*args, **route_kwargs):
-        return build_evidence_snapshot(*args, **dict(route_kwargs, generated_at=generated_at,
-                                                     app_support_rows=support))
+        return build_evidence_snapshot(*args, **dict(route_kwargs, generated_at=generated_at))
 
     monkeypatch.setattr(results_usage_routes, 'build_evidence_snapshot', fixed_snapshot)
     app.config.update(RECEIVED_DIR=str(results), ESTIMATED_DIR=str(estimates),

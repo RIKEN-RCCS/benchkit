@@ -7,7 +7,6 @@ from utils.storage_files import list_names
 from datetime import datetime, timezone
 from typing import Any
 
-from utils.app_support_matrix import load_app_system_support_matrix
 from utils.node_hours import extract_timestamp_from_filename
 from utils.public_reuse import has_public_input_info, has_public_source_info
 from utils.result_file import get_file_confidential_tags
@@ -59,17 +58,20 @@ def build_evidence_snapshot(
 ) -> dict[str, Any]:
     """Build release-review evidence rows without exposing site-local values."""
     snapshot_time = _format_snapshot_time(generated_at)
-    if app_support_rows is None:
-        _, app_support_rows = load_app_system_support_matrix()
-    if selection:
+    if selection and app_support_rows is not None:
         app_support_rows = [dict(row, systems={name: value for name, value in row['systems'].items()
             if not selection['system'] or name == selection['system']})
             for row in app_support_rows if not selection['code'] or row['app'] == selection['code']]
 
     rows_by_key: dict[tuple[str, str], dict[str, Any]] = {}
-    _merge_configured_rows(rows_by_key, app_support_rows, snapshot_time, benchkit_commit)
+    if app_support_rows is not None:
+        _merge_configured_rows(rows_by_key, app_support_rows, snapshot_time, benchkit_commit)
     _merge_latest_results(rows_by_key, received_dir, snapshot_time, benchkit_commit, selection=selection, record_source=record_source)
     _merge_latest_estimates(rows_by_key, estimated_dir, snapshot_time, benchkit_commit, selection=selection, record_source=record_source)
+    if app_support_rows is None:
+        # Keep the CSV fields without interpreting absent configuration as disabled.
+        for row in rows_by_key.values():
+            row.update(configured="unknown", configured_status="not evaluated")
 
     rows = [
         _finalize_missing_reason(row)

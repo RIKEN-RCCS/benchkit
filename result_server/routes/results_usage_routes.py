@@ -11,13 +11,13 @@ from utils.evidence_snapshot import EVIDENCE_SNAPSHOT_CSV_COLUMNS, build_evidenc
 from utils.node_hours import get_fiscal_year
 from utils.usage_report_view import build_usage_report_context
 from utils.usage_query_params import parse_usage_query_params
-from utils.report_selection import definition_options, usage_requested, usage_selection
-from utils.result_catalog import CatalogUnavailable, ResultCatalog
+from utils.report_selection import usage_requested, usage_selection
+from utils.result_catalog import CatalogUnavailable
+from utils.system_info import get_all_systems_info
 from utils.cx_persistence import catalog_for
 
 REPORTS = {'node_hours': 'Node-Hour Usage', 'profiles': 'Profile Operations',
-           'performance': 'Performance Telemetry', 'evidence': 'Evidence Snapshot',
-           'configuration': 'Configuration Checks (All Current Definitions)'}
+           'performance': 'Performance Telemetry', 'evidence': 'Evidence Snapshot'}
 
 
 def _selection():
@@ -39,9 +39,9 @@ def _portal_commit():
 
 
 @contextmanager
-def _report_source(report):
+def _report_source():
     path = current_app.config.get('RESULT_CATALOG_PATH')
-    if not path or report == 'configuration':
+    if not path:
         yield None
         return
     try:
@@ -64,7 +64,7 @@ def register_results_usage_routes(results_bp):
         execute = usage_requested(request.args)
         context = dict(params)
         if execute:
-            with _report_source(report) as source:
+            with _report_source() as source:
                 kwargs = {'record_source': source} if source is not None else {}
                 context.update(build_usage_report_context(
                     current_app.config['RECEIVED_DIR'], request.args, params['fiscal_year'],
@@ -73,7 +73,7 @@ def register_results_usage_routes(results_bp):
                     benchkit_commit=_portal_commit(), report=report, selection=selection, **kwargs))
         csv_args = dict(params, code=selection['code'], system=selection['system'])
         context.update(report=report, reports=REPORTS, report_executed=execute, selection=selection,
-                       filter_options=definition_options(selection['code'], selection['system']),
+                       system_options=get_all_systems_info(),
                        evidence_csv_url=url_for('results.usage_evidence_snapshot_csv', **csv_args))
         return render_template('usage_report.html', **context)
 
@@ -81,7 +81,7 @@ def register_results_usage_routes(results_bp):
     @admin_required
     def usage_evidence_snapshot_csv():
         _, selection = _selection()
-        with _report_source('evidence') as source:
+        with _report_source() as source:
             kwargs = {'record_source': source} if source is not None else {}
             snapshot = build_evidence_snapshot(
                 current_app.config['RECEIVED_DIR'],

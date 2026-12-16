@@ -65,12 +65,11 @@ def test_empty_form_fields_do_not_become_empty_string_filters(client, tmp_dirs):
 @pytest.mark.parametrize('report, builder', [
     ('node_hours', 'aggregate_node_hours'), ('profiles', 'build_profile_usage_overview'),
     ('performance', 'build_performance_telemetry'), ('evidence', 'build_evidence_snapshot'),
-    ('configuration', 'build_site_diagnostics'),
 ])
 def test_only_the_selected_report_is_built(client, monkeypatch, report, builder):
     import utils.usage_report_view as view
     names = ['aggregate_node_hours', 'build_profile_usage_overview', 'build_performance_telemetry',
-             'build_evidence_snapshot', 'build_site_diagnostics']
+             'build_evidence_snapshot']
     called = []
     real = getattr(view, builder)
     def selected(*args, **kwargs):
