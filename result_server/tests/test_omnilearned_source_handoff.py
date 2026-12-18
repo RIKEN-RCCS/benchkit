@@ -101,8 +101,8 @@ fi
 printf 'fake uv archive' > "$4"
 ''')
     executable(tools / "sha256sum", '''
-if [[ "${1:-}" == *uv-0.13.4.*.tar.gz ]]; then
-  printf '%s  %s\\n' 28d4385f9f9d1d1c7654d85b3855e0e2615b2f6cc13136a2edff858bbdc16ff1 "$1"
+if [[ "${1:-}" == *uv-0.13.17.*.tar.gz ]]; then
+  printf '%s  %s\\n' fc144c577172cbfa374cba6d7c5495007e9d176cc8eea57b028797e8cce817d5 "$1"
 else
   exec "$REAL_SHA256" "$@"
 fi
