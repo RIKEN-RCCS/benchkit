@@ -24,4 +24,4 @@ threadpoolctl==3.7.0
 torchdiffeq==0.2.5
 tqdm==4.70.1
 typer==0.27.3
-urllib3==2.8.0
+urllib3==2.8.1
