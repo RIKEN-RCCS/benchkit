@@ -64,9 +64,9 @@ case "$system" in
     git clone -q "${PF_REPO}" "${ARTIFACT_DIR}/pytorch-fugaku"
     git -C "${ARTIFACT_DIR}/pytorch-fugaku" checkout -q "${PF_COMMIT}"
     # A static uv cross-installs wheels using an existing compatible interpreter.
-    UV_VERSION=0.13.17
+    UV_VERSION=0.14.0
     # GitHub release asset digest; update together with UV_VERSION.
-    UV_SHA256=fc144c577172cbfa374cba6d7c5495007e9d176cc8eea57b028797e8cce817d5
+    UV_SHA256=faea6f7a44be208b108a0356a889cad02491e558920276c8622cf8c9d2caca08
     UV_ARCHIVE=$(mktemp "${ARTIFACT_DIR}/uv-${UV_VERSION}.XXXXXX.tar.gz")
     curl -sSfL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-musl.tar.gz" \
       --output "${UV_ARCHIVE}"
