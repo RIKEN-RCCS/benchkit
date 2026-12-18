@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / "programs/omnilearned/build.sh"
-DIGEST = "fc144c577172cbfa374cba6d7c5495007e9d176cc8eea57b028797e8cce817d5"
+DIGEST = "faea6f7a44be208b108a0356a889cad02491e558920276c8622cf8c9d2caca08"
 
 
 def executable(path, body):
@@ -34,7 +34,7 @@ def test_build_checks_archive_before_extraction_and_execution(tmp_path, mode):
     executable(tools / "git", 'echo git >> "$CALL_LOG"\n')
     executable(tools / "curl", '''
 echo curl >> "$CALL_LOG"
-[[ "$*" == *releases/download/0.13.17/uv-x86_64-unknown-linux-musl.tar.gz* ]]
+[[ "$*" == *releases/download/0.14.0/uv-x86_64-unknown-linux-musl.tar.gz* ]]
 [[ "$3" == --output ]]
 [[ "$MODE" != download_failure ]] || exit 22
 printf 'synthetic archive' > "$4"
@@ -116,7 +116,7 @@ chmod 700 "$4/uv-x86_64-unknown-linux-musl/uv"
             "--python-platform", "aarch64-manylinux_2_28", "--python-version", "3.10",
             "--no-deps", "--no-build", "-r", str(BUILD.parent / "fugaku-requirements.txt"),
         ]
-    archives = list((tmp_path / "artifacts").glob("uv-0.13.17.*.tar.gz"))
+    archives = list((tmp_path / "artifacts").glob("uv-0.14.0.*.tar.gz"))
     assert len(archives) == (1 if mode in ("download_failure", "mismatch", "hash_failure", "extract_failure") else 0)
     if mode == "mismatch":
         assert "sha256 mismatch" in result.stderr
