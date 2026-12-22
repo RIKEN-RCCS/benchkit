@@ -76,6 +76,10 @@ def atomic_json(path, value, reader_uid=None):
 
 
 def read_current(root, maximum_age=300):
+    return _read_current(root, maximum_age=maximum_age)
+
+
+def _read_current(root, *, maximum_age=300, allow_expired=False):
     root = Path(root)
     if (root / 'withdrawn').exists():
         raise ValueError('Publication withdrawn')
@@ -91,10 +95,10 @@ def read_current(root, maximum_age=300):
             or not 0 < checked_at <= expires_at < math.inf):
         raise ValueError('Invalid public generation timestamps')
     now = time.time()
-    if now >= expires_at:
+    if now >= expires_at and not allow_expired:
         raise ValueError('Publication lease expired')
     age = now - checked_at
-    if not -30 <= age <= maximum_age:
+    if not (-30 <= age and (allow_expired or age <= maximum_age)):
         raise ValueError('Public generation expired')
     generation = root / 'generations' / identifier
     if generation.resolve() != generation or not generation.is_dir():
@@ -253,7 +257,9 @@ class Publisher:
                         fault('after_export')
                     self._prepare_generation(pending, limit)
                     if previous is not None:
-                        if read_current(self.root) != previous:
+                        # The old generation may age out during export. It must
+                        # still match, and its reader must close before activation.
+                        if _read_current(self.root, allow_expired=True) != previous:
                             raise RuntimeError('Previous generation changed during refresh')
                         self._withdraw(keep=holder)
                         expiry = time.time() + self.maximum_age
