@@ -72,7 +72,65 @@ def test_routine_refresh_serves_current_until_handoff(store, tmp_path, monkeypat
     assert client.get('/results/detail/'+NAME).status_code == 200
 
 
-@pytest.mark.parametrize('failure', ['export', 'old_expiry', 'activate', 'complete', 'capacity'])
+@pytest.mark.parametrize('case', ['freshness', 'lease', 'dbus_disconnect'])
+def test_routine_refresh_handoff_after_old_generation_expires(store, tmp_path, monkeypatch, case):
+    now = time.time()
+    monkeypatch.setattr(time, 'time', lambda: now)
+    _, policy = fixture(store)
+    events = []
+
+    class Supervisor(Control):
+        def quiesce(self, *, timeout):
+            events.append('quiesce')
+            assert (p.root/'withdrawn').is_file()
+            if old is not None and case == 'dbus_disconnect':
+                raise ConnectionResetError('Synthetic supervisor disconnect')
+            super().quiesce(timeout=timeout)
+
+        def stage(self, *, expires_at):
+            events.append('stage')
+            assert not self.active and expires_at > now and not (p.root/'current.json').exists()
+            assert old is None or not old.exists()
+
+        def activate(self, *, expires_at):
+            events.append('activate')
+            assert not self.active and expires_at > now
+            assert read_current(p.root)[0] != old
+            self.active = True
+
+    old = None
+    control = Supervisor()
+    p = Publisher(store, tmp_path/'public', tmp_path/'state/p.json', 123, control=control, policy=policy)
+    p.refresh()
+    old, pointer = read_current(p.root)
+    events.clear()
+    client = public_client(p.root, tmp_path, monkeypatch)
+
+    def expire_after_export(stage):
+        nonlocal now
+        if stage == 'after_export':
+            now = pointer['expires_at'] if case == 'lease' else pointer['checked_at'] + 301
+            assert json.loads((p.root/'current.json').read_text()) == pointer
+            with pytest.raises(ValueError, match='expired'):
+                read_current(p.root)
+            assert client.get('/results/detail/'+NAME).status_code == 503
+
+    if case == 'dbus_disconnect':
+        with pytest.raises(ConnectionResetError, match='Synthetic supervisor disconnect'):
+            p.refresh(fault=expire_after_export)
+        assert events and set(events) == {'quiesce'}
+        assert not list(p.root.glob('.pending-*'))
+        assert client.get('/results/detail/'+NAME).status_code == 503
+    else:
+        assert p.refresh(fault=expire_after_export)['status'] == 'published'
+        assert events == ['quiesce', 'stage', 'activate']
+        generation, _ = read_current(p.root)
+        assert list((p.root/'generations').iterdir()) == [generation]
+        assert client.get('/results/detail/'+NAME).status_code == 200
+
+
+@pytest.mark.parametrize('failure', ['export', 'pointer_changed', 'pointer_missing', 'withdrawn',
+                                    'activate', 'complete', 'capacity'])
 def test_routine_failure_does_not_restore_previous_generation(store, tmp_path, monkeypatch, failure):
     import utils.public_projection as projection
 
@@ -87,24 +145,39 @@ def test_routine_failure_does_not_restore_previous_generation(store, tmp_path, m
     def broken(*args, **kwargs):
         raise RuntimeError('Synthetic publication failure')
 
-    def expire_during_export(*args, **kwargs):
+    def disconnect_after_activation(*, expires_at):
+        Control.activate(control, expires_at=expires_at)
+        raise ConnectionResetError('Synthetic lost activation reply')
+
+    def invalidate_during_export(*args, **kwargs):
         result = export(*args, **kwargs)
-        pointer['expires_at'] = time.time() - 1
-        (p.root/'current.json').write_text(json.dumps(pointer))
+        if failure == 'pointer_changed':
+            pointer['expires_at'] -= 1
+            (p.root/'current.json').write_text(json.dumps(pointer))
+            assert read_current(p.root) == (old, pointer)
+            return result
+        if failure == 'pointer_missing':
+            (p.root/'current.json').unlink()
+        else:
+            (p.root/'withdrawn').touch()
         assert client.get('/results/detail/'+NAME).status_code == 503
         return result
 
     with monkeypatch.context() as fail:
-        if failure in ('export', 'old_expiry'):
-            fail.setattr(projection, 'export_public', broken if failure == 'export' else expire_during_export)
+        if failure in ('export', 'pointer_changed', 'pointer_missing', 'withdrawn'):
+            fail.setattr(projection, 'export_public', broken if failure == 'export' else invalidate_during_export)
         elif failure == 'activate':
-            fail.setattr(control, 'activate', broken)
+            fail.setattr(control, 'activate', disconnect_after_activation)
         elif failure == 'complete':
             fail.setattr(control, 'complete', broken, raising=False)
         else:
             fail.setattr(p, 'maximum_bytes', 1)
-        with pytest.raises((RuntimeError, ValueError)):
+        error = {'pointer_missing': FileNotFoundError, 'activate': ConnectionResetError}.get(
+            failure, (RuntimeError, ValueError))
+        match = 'Previous generation changed during refresh' if failure == 'pointer_changed' else None
+        with pytest.raises(error, match=match):
             p.refresh()
+    assert not control.active
     assert not old.exists()
     assert not (p.root/'current.json').exists()
     assert not list((p.root/'generations').iterdir())
