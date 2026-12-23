@@ -76,6 +76,51 @@ def test_other_failures_do_not_retry(database, monkeypatch, failure):
     assert checks == [sidecar]
 
 
+@pytest.mark.parametrize("reason", [
+    "owner_mismatch", "mode_mismatch", "link_count_mismatch", "path_mismatch", "unsafe_type",
+])
+def test_shared_wal_reports_only_fixed_metadata_reason(database, monkeypatch, reason):
+    store, identity = database
+    wal = Path(str(store.path) + "-wal")
+    wal.touch(mode=0o600)
+    uid = wal.stat().st_uid
+    writers = [uid + 1] if reason == "owner_mismatch" else [uid]
+    if reason == "mode_mismatch":
+        wal.chmod(0o604)
+    elif reason == "link_count_mismatch":
+        os.link(wal, wal.with_name("other-link"))
+    elif reason == "path_mismatch":
+        alias = wal.parent / "alias"
+        alias.symlink_to(wal.parent, target_is_directory=True)
+        store = EncryptedSQLite(alias / store.path.name, store.key_file)
+    elif reason == "unsafe_type":
+        wal.unlink()
+        wal.symlink_to(store.path)
+
+    access = SharedAccess(store.path, writers)
+    monkeypatch.setattr(store, "_shared_access", lambda: access)
+    with pytest.raises(SidecarValidationError) as raised:
+        store._validate_sidecar("-wal", identity)
+    assert raised.value.diagnostic == {"component": "wal", "reason": reason}
+    assert str(raised.value) == f"wal: {reason}"
+
+
+@pytest.mark.parametrize("reason", ["mode_mismatch", "link_count_mismatch"])
+def test_private_wal_reports_only_fixed_metadata_reason(database, monkeypatch, reason):
+    store, identity = database
+    wal = Path(str(store.path) + "-wal")
+    wal.touch(mode=0o600)
+    if reason == "mode_mismatch":
+        wal.chmod(0o640)
+    else:
+        os.link(wal, wal.with_name("other-link"))
+    monkeypatch.delenv("RESULT_SERVER_SHARED_DB_POLICY", raising=False)
+    with pytest.raises(SidecarValidationError) as raised:
+        store._validate_sidecar("-wal", identity)
+    assert raised.value.diagnostic == {"component": "wal", "reason": reason}
+    assert str(raised.value) == f"wal: {reason}"
+
+
 @pytest.mark.skipif(not shutil.which("setfacl") or not Path("/usr/bin/getfacl").exists(),
                     reason="requires POSIX ACL tools")
 def test_shared_sidecar_acl(database, monkeypatch):
