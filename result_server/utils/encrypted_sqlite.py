@@ -14,6 +14,11 @@ import stat
 class EncryptedDatabaseError(RuntimeError):
     """A deliberately value-free storage error suitable for an operator report."""
 
+    def __init__(self, *args, reason=None):
+        super().__init__(*args)
+        if reason is not None:
+            self.reason = reason
+
 
 class SidecarValidationError(EncryptedDatabaseError):
     """Only the file kind and a controlled reason are suitable for diagnostics."""
@@ -31,9 +36,15 @@ def _private_parent(path: Path) -> None:
 
 
 def _check_file(info) -> None:
-    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-            or info.st_uid not in (0, os.geteuid()) or info.st_mode & 0o077):
-        raise EncryptedDatabaseError("Storage file permissions or type are unsafe")
+    message = "Storage file permissions or type are unsafe"
+    if not stat.S_ISREG(info.st_mode):
+        raise EncryptedDatabaseError(message, reason="unsafe_type")
+    if info.st_nlink != 1:
+        raise EncryptedDatabaseError(message, reason="link_count_mismatch")
+    if info.st_uid not in (0, os.geteuid()):
+        raise EncryptedDatabaseError(message, reason="owner_mismatch")
+    if info.st_mode & 0o077:
+        raise EncryptedDatabaseError(message, reason="mode_mismatch")
 
 
 def generate_key(path: str | Path) -> None:

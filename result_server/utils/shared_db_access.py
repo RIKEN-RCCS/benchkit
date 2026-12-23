@@ -21,9 +21,17 @@ class SharedAccess:
     def validate(self, path, info, *, directory=False):
         from .encrypted_sqlite import EncryptedDatabaseError
         expected = stat.S_ISDIR if directory else stat.S_ISREG
-        if (not expected(info.st_mode) or info.st_uid not in self.writers or info.st_mode & 0o007
-                or (not directory and info.st_nlink != 1) or path.resolve() != path):
-            raise EncryptedDatabaseError('Unsafe shared database ownership or type')
+        message = 'Unsafe shared database ownership or type'
+        if not expected(info.st_mode):
+            raise EncryptedDatabaseError(message, reason='unsafe_type')
+        if info.st_uid not in self.writers:
+            raise EncryptedDatabaseError(message, reason='owner_mismatch')
+        if info.st_mode & 0o007:
+            raise EncryptedDatabaseError(message, reason='mode_mismatch')
+        if not directory and info.st_nlink != 1:
+            raise EncryptedDatabaseError(message, reason='link_count_mismatch')
+        if path.resolve() != path:
+            raise EncryptedDatabaseError(message, reason='path_mismatch')
         # Inspect the observed inode, even when SQLite unlinks its name concurrently.
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
