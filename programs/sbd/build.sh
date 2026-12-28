@@ -49,10 +49,16 @@ case "${system}" in
       -DSBD_REORDER_INDEX_ARRAY=ON
     cmake --build "$BUILD_DIR" --target tpb_diag --parallel 4
     ;;
-  Flow2_Type1)
-    module purge
-    module load oneapi/2026.1.0 impi/2021.18 cmake/4.4.3
-    BUILD_DIR="build-flow2-cpu"
+  Grand_C|Flow2_Type1)
+    if [[ "$system" == Grand_C ]]; then
+      source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+      grand_load_modules intel/2023.2.0 impi/2021.10.0
+      BUILD_DIR="build-grand-cpu"
+    else
+      module purge
+      module load oneapi/2026.1.0 impi/2021.18 cmake/4.4.3
+      BUILD_DIR="build-flow2-cpu"
+    fi
     cmake -S . -B "${BUILD_DIR}" \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_CXX_COMPILER=mpiicpx \

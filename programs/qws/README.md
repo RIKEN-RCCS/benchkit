@@ -4,6 +4,13 @@ This directory owns QWS-specific build, run, and estimation settings. Shared
 Benchkit CI, top-level estimation packages, and section packages should not
 depend on QWS-local variables or dummy section names.
 
+## Grand Chariot 2
+
+Both routes use Intel MPI and the single-rank CASE0 reference. Grand_C uses
+64 OpenMP threads on two CPU sockets. Grand_G runs the same CPU workload
+with 16 threads in a one-GPU `sg` allocation. The build ships the
+reference and validation script so the run can work offline.
+
 ## Flow2
 
 Both Flow2 routes initially run CPU-only CASE0 on one node with one MPI rank.

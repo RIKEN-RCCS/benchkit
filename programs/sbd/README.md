@@ -3,6 +3,12 @@
 This BenchKit application runs the NVIDIA Thrust TPB selected-basis
 diagonalization benchmark from `github.com/r-ccs-cms/sbd`.
 
+## Grand_C
+
+The CPU build uses Intel MPI and MKL with four ranks and 16 threads per
+rank. The H2O-1em4 run uses a 2 × 2 determinant decomposition, checks the
+reference energy and reports the internal Davidson time.
+
 ## Optional NSYS / NCU profiling
 
 SBD keeps ordinary benchmark timing unprofiled, then collects a separate

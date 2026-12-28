@@ -75,9 +75,10 @@ case "$system" in
 	make -j 8 fugaku_benchmark= omp=1 compiler=intel arch=skylake rdma= mpi=1 powerapi= CC=mpicc CXX=mpicxx
 	;;
     Grand_C|Grand_G)
-	module load intel impi
-	make -j 8 fugaku_benchmark= omp=1 compiler=intel arch=skylake rdma= mpi=1 powerapi=
-	;;
+        source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+        grand_load_modules intel/2023.2.0 impi/2021.10.0
+        make -j 8 fugaku_benchmark= omp=1 compiler=intel arch=skylake rdma= mpi=1 powerapi=
+        ;;
     AOBA_A|AOBA_S)
 	make -j 8 fugaku_benchmark= omp=1 compiler=nec arch=sx rdma= mpi=1 powerapi=
 	;;
@@ -137,3 +138,8 @@ esac
 
 echo "Storing executables and related artifacts for subsequent CI/CD jobs."
 cp main ../artifacts
+if [[ "$system" == Grand_C || "$system" == Grand_G ]]; then
+    mkdir -p ../artifacts/qws/data
+    cp check.sh ../artifacts/qws/
+    cp data/CASE0 ../artifacts/qws/data/
+fi
