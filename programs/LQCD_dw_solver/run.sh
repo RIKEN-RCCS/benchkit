@@ -59,12 +59,16 @@ case "$system" in
     launcher=(mpiexec -np "$ranks" -stdout-proc stdout -stderr-proc stderr)
     mode=alt_qxs
     ;;
-  MiyabiG|RIKYU)
+  Grand_G|MiyabiG|RIKYU)
     binaries=(./bridge_openacc.elf ./bridge_cuda.elf)
     logs=(run.log run_cuda.log)
     experiments=(total_OpenACC total_CUDA)
     mode=alt_accel
-    if [ "$system" = RIKYU ]; then
+    if [ "$system" = Grand_G ]; then
+      source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+      grand_load_modules nvidia/25.11 nv-hpcx/25.11
+      launcher=(mpirun -np 1 --bind-to none)
+    elif [ "$system" = RIKYU ]; then
       module load nvhpc-hpcx/26.3
       # One rank uses one GPU, selected by OMPI_COMM_WORLD_LOCAL_RANK.
       launcher=(mpirun -np 1 --bind-to none)

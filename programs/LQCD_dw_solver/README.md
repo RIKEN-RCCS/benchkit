@@ -64,3 +64,10 @@ compute-node validation.
 bash programs/LQCD_dw_solver/build.sh Camphor3
 bash scripts/run_benchmark.sh programs/LQCD_dw_solver/run.sh Camphor3 1 2 56
 ```
+
+## Grand_G
+
+The login build uses NVIDIA HPC SDK and HPC-X 25.11 to target Hopper.
+One MPI rank with two OpenMP threads runs both the OpenACC and CUDA
+executables on one H100. Each variant must pass the solver convergence
+check before its result is emitted.

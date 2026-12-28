@@ -21,3 +21,11 @@ simulation loop time.
 The upstream `RealTimeAnalysis` diagnostic output and documented KH growth
 comparison are available for application-level review. An automated
 numerical pass/fail check is not invoked by this entrypoint.
+
+## Grand_G
+
+The OpenACC build uses `src_f90_acc_device` with NVIDIA HPC SDK and HPC-X
+25.11 targeting H100 (cc90). The upstream KH configuration uses a 1 × 1 × 1
+MPI decomposition. The job launches one rank on one GPU and records the
+compiled-in input files from `artifacts/mhd_gpu_input`. The cell/s metric
+uses the same timing fields as the CPU implementation.

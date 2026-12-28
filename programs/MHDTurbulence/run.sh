@@ -14,22 +14,34 @@ BIN=Simulation.x
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p results
 
-# The upstream CPU case is compiled for 4x12x2 MPI tiles. Preserve it.
-if [[ "$system" = Flow2_Type1 ]]; then
-    [[ "$nodes" = 1 && "$numproc_node" = 96 && "$nthreads" = 1 ]] || { echo "Flow2 KH requires 96 MPI ranks and one thread per rank" >&2; exit 1; }
-    module purge
-    module load oneapi/2026.1.0 impi/2021.18
+# The CPU and OpenACC inputs use 4x12x2 and 1x1x1 MPI tiles, respectively.
+if [[ "$system" = Flow2_Type1 || "$system" = Grand_G ]]; then
     source "${ROOT}/scripts/bk_functions.sh"
+    if [[ "$system" == Grand_G ]]; then
+        source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+        grand_load_modules nvidia/25.11 nv-hpcx/25.11
+        ranks=1
+        input_dir=mhd_gpu_input
+    else
+        module purge
+        module load oneapi/2026.1.0 impi/2021.18
+        ranks=96
+        input_dir=mhd_cpu_input
+    fi
+    [[ "$nodes" = 1 && "$numproc_node" = "$ranks" && "$nthreads" = 1 ]] || {
+        echo "$system KH requires $ranks MPI ranks and one thread per rank" >&2
+        exit 1
+    }
     run_dir="${ROOT}/results/mhd_run"
     mkdir -p "$run_dir"
     cp "${ROOT}/artifacts/${BIN}" "$run_dir/"
-    cp "${ROOT}/artifacts/mhd_cpu_input/"{config.f90,main.f90} "$run_dir/"
+    cp "${ROOT}/artifacts/$input_dir/"{config.f90,main.f90} "$run_dir/"
     cd "$run_dir"
     for input in config.f90 main.f90; do
       bk_record_input --file "$input" --dataset-id "mhd-kh-$input" --type file --result-exp KH
     done
     export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
-    bk_run --log stdout.log --launcher mpirun -np 96 -- ./Simulation.x
+    bk_run --log stdout.log --launcher mpirun -np "$ranks" -- ./Simulation.x
     elapsed=$(awk '/sim time \[s\]:/ { value=$4 } END { print value }' stdout.log)
     tcc=$(awk '/time\/count\/cell/ { value=$2 } END { print value }' stdout.log)
     [[ -n "$elapsed" && -n "$tcc" ]] || { echo "Missing MHDTurbulence timing output" >&2; exit 1; }
