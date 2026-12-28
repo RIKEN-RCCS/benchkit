@@ -37,6 +37,11 @@ case "$system" in
     variants=(simd_avx512)
     ;;
   MiyabiC|AVX512) variants=(simd_avx512) ;;
+  Grand_G)
+    source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+    grand_load_modules nvidia/25.11 nv-hpcx/25.11
+    variants=(openacc cuda); arch=hopper
+    ;;
   MiyabiG) variants=(openacc cuda); arch=hopper ;;
   RIKYU)
     module load nvhpc-hpcx/26.3

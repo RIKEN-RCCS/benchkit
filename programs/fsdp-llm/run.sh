@@ -19,6 +19,12 @@ export OMP_NUM_THREADS="${nthreads}" NNODES="${nodes}" TOKENIZERS_PARALLELISM=fa
 # wherever it fits, the 30B wherever it fits. tp is the tensor-parallel size (1: FSDP2 only); the micro-batch
 # is sequences per tensor-parallel group per step, the largest that fits or near it.
 case "${system}" in
+  Grand_G)
+    [[ "$nodes" == 1 && "$numproc_node" == 1 ]] || { echo "Grand_G requires one GPU on one node" >&2; exit 1; }
+    source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+    grand_require_gpu fsdp-llm
+    RUNS=("1b 1 16"); dtype=bf16
+    ;;
   RIKYU) RUNS=("1b 1 16" "30b 4 64"); dtype=bf16 ;;
   RC_DGXSP) RUNS=("1b 1 16"); dtype=bf16 ;;
   # The 30B fits Genoa's 768 GB but takes an hour a row at 13 tokens/s (README, "Results").
@@ -39,6 +45,10 @@ esac
 train() {  # train <logfile> <llm_train.py arguments...>: launch on this system; returns its exit code
   local log="$1"; shift
   case "${system}" in
+    Grand_G)
+      "$GRAND_VENV/bin/python" -m torch.distributed.run --standalone --nproc_per_node=1 \
+        "${ARTIFACT_DIR}/llm_train.py" "$@" --backend nccl > "$log" 2>&1
+      ;;
     RIKYU)
       module load cuda/13.2.2
       # One torch.distributed.run agent per node, with the CPUs of all its workers: --ntasks pins

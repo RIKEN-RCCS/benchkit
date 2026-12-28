@@ -47,6 +47,16 @@ case "$system" in
 	echo "Executable is ${BIN} and copied to ${artdir}"
 	cp ../exe/$BIN ../../${artdir}
 	;;
+    Grand_G)
+        source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+        grand_load_modules nvidia/25.11 nv-hpcx/25.11
+        mkdir -p exe
+        cd src_f90_acc_device
+        make -j4 fc=mpifort foptopenacc="-acc -gpu=cc90 -mcmodel=medium"
+        mkdir -p ../../artifacts/mhd_gpu_input
+        cp ../exe/"$BIN" ../../artifacts/
+        cp config.f90 main.f90 ../../artifacts/mhd_gpu_input/
+        ;;
     MiyabiG)
 	cd src_f90_acc_device
 	echo "Compile cods in $(pwd)"

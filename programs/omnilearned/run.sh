@@ -26,6 +26,13 @@ export PYTHONPATH="${BK_RUNTIME_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}"
 # the configured path, so DATA must be that path's parent, not
 # <dataset>/<split> itself.
 case "${system}" in
+  Grand_G)
+    [[ "$nodes" == 1 && "$numproc_node" == 1 ]] || { echo "Grand_G requires one GPU on one node" >&2; exit 1; }
+    source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+    grand_require_gpu omnilearned
+    VENV="$GRAND_VENV"
+    DATA="${BK_OMNILEARNED_DATA:-$HOME/CX_input/omnilearned}"
+    ;;
   Camphor3)
     [[ "$nodes" == 1 && "$numproc_node" == 1 && "$nthreads" == 64 ]] || {
       echo "Camphor3 requires one node, one process and 64 threads" >&2
@@ -88,7 +95,7 @@ touch .run_marker
 
 status=0
 case "${system}" in
-  RIKYU|RC_GH200|RC_DGXSP|RC_GENOA|Camphor3)
+  Grand_G|RIKYU|RC_GH200|RC_DGXSP|RC_GENOA|Camphor3)
     # torchrun replaces the repo's srun-based shell/run.sh: ddp_setup() reads
     # only RANK/LOCAL_RANK/WORLD_SIZE. Multi-node is one agent per node; the
     # inner srun pins --ntasks to the node count, or a 4-tasks-per-node

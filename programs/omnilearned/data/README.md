@@ -7,6 +7,9 @@ Downloaded 2026-10-23 via `omnilearned dataloader -d top -f <dir>` and
 pre-staged at the per-site `CX_input` local-file directory, like this
 repo's `petsc-gmres` and `ffb`:
 
+- Grand_G: `$HOME/CX_input/omnilearned/top/{train,val}/` on the shared
+  filesystem. Set `BK_OMNILEARNED_DATA` to the parent of `top/` for a
+  different staging location. Only the train and validation files are needed.
 - RIKYU: `/data1/rkp00015/CX_input/omnilearned/top/{train,val,test}/`
 - RC_GH200 / RC_DGXSP / RC_GENOA: `/lvs0/dne1/rccs-nghpcadu/CX_input/omnilearned/top/top/{train,val,test}/`
   (the app resolves `<root>/top/<split>/`; checksummed and identical to

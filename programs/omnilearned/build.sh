@@ -26,6 +26,10 @@ bk_source_adjustment private-dataset-index \
 cd - > /dev/null
 
 case "$system" in
+  Grand_G)
+    source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+    grand_install_python omnilearned -r "$APP_DIR/fugaku-requirements.txt"
+    ;;
   Camphor3)
     python3.12 -m venv "${ARTIFACT_DIR}/venv"
     "${ARTIFACT_DIR}/venv/bin/pip" install --upgrade pip
@@ -84,10 +88,6 @@ case "$system" in
       --no-python-downloads \
       --target "${ARTIFACT_DIR}/pydeps" --python-platform aarch64-manylinux_2_28 --python-version 3.10 \
       --no-deps --no-build -r "${APP_DIR}/fugaku-requirements.txt"
-    # Not pip-installed, so stub the version file hatch-vcs would generate.
-    if ! grep -q 'version = ' "${SRC_DIR}/src/omnilearned/_version.py" 2>/dev/null; then
-      echo 'version = "0.0.0-benchkit"' > "${SRC_DIR}/src/omnilearned/_version.py"
-    fi
     ;;
   *)
     echo "Unknown system: ${system}" >&2
@@ -96,8 +96,14 @@ case "$system" in
 esac
 
 cp "${APP_DIR}"/top_medium_pretrain*.yaml "${ARTIFACT_DIR}/"
-# Editable installation may generate this version module; Fugaku writes its stub.
 cd "$SRC_DIR"
+# The shared Grand environment and the Fugaku image run directly from the
+# packaged source. Hatch does not generate _version.py in these builds.
+if [[ "$system" == Grand_G || "$system" == Fugaku ]]; then
+  if ! grep -q 'version = ' src/omnilearned/_version.py 2>/dev/null; then
+    echo 'version = "0.0.0-benchkit"' > src/omnilearned/_version.py
+  fi
+fi
 if [ -f src/omnilearned/_version.py ]; then
   bk_publish_source_runtime src/omnilearned/_version.py
 else
