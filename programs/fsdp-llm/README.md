@@ -100,7 +100,7 @@ bash scripts/run_benchmark.sh programs/fsdp-llm/run.sh Camphor3 1 4 12
 ## How each system runs
 
 **Grand_G.** One H100 runs the 1B model with BF16, TP 1 and micro-batch
-16. The login build installs Python dependencies in a shared environment
+8. The login build installs Python dependencies in a shared environment
 under `~/.cache/benchkit/grand`. Both the build and the PBS job must see
 that directory or the same `BK_GRAND_VENV_ROOT` override. The run uses a
 single local torchrun worker with NCCL.

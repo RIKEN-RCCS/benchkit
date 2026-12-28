@@ -52,7 +52,7 @@ build/run handoff, not upstream authenticity, dependency completeness, or the
 integrity of the SIF or dataset. See [The Fugaku SIF](#the-fugaku-sif) for image
 verification and [Dataset](#dataset) for input handling and observation.
 
-**Grand_G.** One H100 runs the medium model with batch 128 using the staged
+**Grand_G.** One H100 runs the medium model with batch 64 using the staged
 train and validation files in [data/README.md](data/README.md). The login
 build prepares a Python 3.11 environment with PyTorch 2.11 in the shared home directory
 under `~/.cache/benchkit/grand`. Set `BK_GRAND_VENV_ROOT` consistently for

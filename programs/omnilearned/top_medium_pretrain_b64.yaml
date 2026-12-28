@@ -1,6 +1,6 @@
-# OmniLearned benchmark config, RC_DGXSP: the pretrain recipe of
-# top_medium_pretrain.yaml at batch 64. GB10's 121 GB of unified memory
-# cannot hold b128 in FP32, so local batch follows memory, as in the paper.
+# OmniLearned benchmark config for Grand_G and RC_DGXSP.
+# Use the top_medium_pretrain.yaml recipe with a local batch of 64 to fit
+# the H100 device memory and the GB10 unified memory, respectively.
 # run.sh substitutes the dataset path.
 path: __OMNILEARNED_DATA__
 size: medium

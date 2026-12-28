@@ -23,7 +23,7 @@ case "${system}" in
     [[ "$nodes" == 1 && "$numproc_node" == 1 ]] || { echo "Grand_G requires one GPU on one node" >&2; exit 1; }
     source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
     grand_require_gpu fsdp-llm
-    RUNS=("1b 1 16"); dtype=bf16
+    RUNS=("1b 1 8"); dtype=bf16
     ;;
   RIKYU) RUNS=("1b 1 16" "30b 4 64"); dtype=bf16 ;;
   RC_DGXSP) RUNS=("1b 1 16"); dtype=bf16 ;;
