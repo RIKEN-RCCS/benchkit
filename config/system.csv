@@ -12,7 +12,7 @@ GenkaiA,cross,genkai_login,genkai_jacamar,PJM_GENKAI,a-batch
 GenkaiB,cross,genkai_login,genkai_jacamar,PJM_GENKAI,b-batch
 GenkaiC,cross,genkai_login,genkai_jacamar,PJM_GENKAI,c-batch
 Grand_C,cross,grand_login,grand_jacamar,PBS_Grand_C,lc
-Grand_G,cross,grand_login,grand_jacamar,PBS_Grand_G,eg
+Grand_G,cross,grand_login,grand_jacamar,PBS_Grand_G,sg
 AOBA_A,cross,aoba_ab_login,aoba_ab_jacamar,NQSV_AOBA_VE,sx
 AOBA_B,cross,aoba_ab_login,aoba_ab_jacamar,NQSV_AOBA_B,lx
 AOBA_S,cross,aoba_s_login,aoba_s_jacamar,NQSV_AOBA_VE,sxs

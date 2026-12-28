@@ -260,6 +260,7 @@ build_inputs_hash() {
       "scripts/common/profile_config.sh" \
       "scripts/common/observation.sh" \
       "scripts/common/build_tools.sh" \
+      "scripts/site/grand.sh" \
       "scripts/estimation/declaration_helpers.sh" \
       "scripts/build_tool_wrappers" \
       "scripts/build_with_cache.sh" \
@@ -283,6 +284,7 @@ build_inputs_hash() {
       "scripts/common/profile_config.sh" \
       "scripts/common/observation.sh" \
       "scripts/common/build_tools.sh" \
+      "scripts/site/grand.sh" \
       "scripts/estimation/declaration_helpers.sh" \
       "scripts/build_with_cache.sh" \
       "scripts/collect_environment_snapshot.sh" \
@@ -619,6 +621,16 @@ restore_cache() {
   if ! cache_dir_available; then
     write_status disabled "$(cache_dir_unavailable_reason)"
     return 1
+  fi
+  if [[ "$system" == Grand_G && ( "$code" == fsdp-llm || "$code" == omnilearned ) ]]; then
+    # The Python installation is shared by jobs and is outside the artifact tree.
+    # shellcheck source=scripts/site/grand.sh
+    source "$repo_root/scripts/site/grand.sh"
+    grand_python_env "$code"
+    if [[ ! -f "$GRAND_VENV/.ready" || ! -x "$GRAND_VENV/bin/python" ]]; then
+      write_status miss "Grand Python environment is missing"
+      return 1
+    fi
   fi
   if [ ! -f "$cache_manifest" ]; then
     write_status miss "cache manifest is missing"
