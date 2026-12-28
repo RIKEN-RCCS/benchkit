@@ -1219,7 +1219,66 @@ echo '{"event":"fom","tokens_per_s":42}'
         self.assertIn("torch.distributed.run --standalone --nproc_per_node=4", args)
         self.assertIn("--model 1b --tp 4 --micro-batch 4 --dtype fp32", args)
         self.assertIn("--steps 5 --warmup 2 --backend gloo", args)
-        self.assertIn("Exp:llama-1b-seq2048-tp4-fp32", (self.root / "results/result").read_text())
+        self.assertIn("Exp:llama-1b-seq2048-tp4-fp32-mb4 ", (self.root / "results/result").read_text())
+
+    def test_fsdp_llm_experiment_names_include_each_micro_batch(self):
+        (self.root / "scripts").symlink_to(self.repo / "scripts", target_is_directory=True)
+        self.env.pop("BASH_FUNC_module%%", None)
+        self.env["BK_GRAND_VENV_ROOT"] = str(self.root)
+        grand = self.root / "fsdp-llm-py311-torch2.11"
+        grand.mkdir()
+        (grand / ".ready").touch()
+        launcher = self.root / "artifacts/venv/bin/python"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_text("""#!/bin/bash
+set -eu
+if [[ "$1" == -c ]]; then exit 0; fi
+echo "$*" >> launch
+echo '{"event":"step","loss":12.0}'
+echo '{"event":"fom","tokens_per_s":42}'
+""")
+        launcher.chmod(0o700)
+        (grand / "bin").symlink_to(launcher.parent, target_is_directory=True)
+        fugaku = self.root / "artifacts/pytorch-fugaku/fugaku"
+        fugaku.mkdir(parents=True)
+        (fugaku / "pf-setup").symlink_to("/bin/true")
+        (fugaku / "pf-run").symlink_to(launcher)
+        tools = self.root / "bin"
+        tools.mkdir()
+        self.env["PATH"] = str(tools) + os.pathsep + self.env["PATH"]
+        (tools / "module").symlink_to("/bin/true")
+        for name, body in {
+            "scontrol": "echo localhost",
+            "srun": 'shift 3; exec "$@"',
+            "mpiexec": 'shift 2; export PMIX_RANK=0; exec "$@"',
+        }.items():
+            tool = tools / name
+            tool.write_text("#!/bin/bash\n" + body + "\n")
+            tool.chmod(0o700)
+        self.env["SLURM_JOB_NODELIST"] = "localhost"
+        cases = {
+            "Grand_G 1 1 16": ["llama-1b-seq2048-tp1-bf16-mb8"],
+            "RIKYU 1 4 16": ["llama-1b-seq2048-tp1-bf16-mb16", "llama-30b-seq2048-tp4-bf16-mb64"],
+            "RC_DGXSP 1 1 20": ["llama-1b-seq2048-tp1-bf16-mb16"],
+            "RC_GENOA 1 16 6": ["llama-1b-seq2048-tp1-fp32-mb4"],
+            "Fugaku 16 4 12": ["llama-1b-seq2048-tp4-fp32-mb4"],
+            "Fugaku 64 4 12": ["llama-30b-seq2048-tp4-fp32-mb1"],
+        }
+        for args, expected in cases.items():
+            with self.subTest(args=args):
+                (self.root / "launch").write_text("")
+                self.assert_ok(self.run_shell(f"bash $TEST_REPO/programs/fsdp-llm/run.sh {args}"))
+                output = (self.root / "results/result").read_text()
+                self.assertEqual(re.findall(r"Exp:(\S+)", output), expected)
+                batches = re.findall(r"--micro-batch (\d+)", (self.root / "launch").read_text())
+                self.assertEqual(batches, [exp.rsplit("-mb", 1)[1] for exp in expected])
+                system = args.split()[0]
+                self.assert_ok(self.run_shell(
+                    f"bash scripts/result.sh fsdp-llm {system} cross build run 42"
+                ))
+                for index, exp in enumerate(expected):
+                    result = json.loads((self.root / f"results/result{index}.json").read_text())
+                    self.assertEqual(result["Exp"], exp)
 
     def test_lqcd_camphor3_uses_chiral_only_in_the_run_copy(self):
         self.prepare_lqcd_validation()
