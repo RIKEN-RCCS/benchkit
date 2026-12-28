@@ -22,8 +22,11 @@ Embeddings are untied in both, so tensor parallel can shard them separately.
 
 **FOM: train tokens/s** = tensor-parallel groups x sequences per group x 2048 / steady step
 time, from the script's `fom` line. Each row reports one Result per model it runs; the
-experiment label carries the model, the tensor-parallel size and the precision
-(`llama-{1b,30b}-seq2048-tp{1,4}-{bf16,fp32}`). Success: a clean launcher exit, the `fom` line,
+experiment label carries the model, the tensor-parallel size, the precision and the
+micro-batch size. For example, `llama-1b-seq2048-tp1-bf16-mb8` means eight sequences
+per tensor-parallel group per step. Compare runs with the same micro-batch size.
+Earlier results without the `-mb` suffix require the training log to identify the batch.
+Success requires a clean launcher exit, the `fom` line,
 and a final loss between 9 and 14 (random tokens give ln(vocab) plus about half the logit
 variance at initialization: 12.2 for both models).
 

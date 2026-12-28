@@ -131,7 +131,7 @@ PY
     --fom "${fom}" \
     --fom-unit tokens/s \
     --fom-version llm-train-fsdp2-steady-v1 \
-    --exp "llama-${model}-seq2048-tp${tp}-${dtype}" \
+    --exp "llama-${model}-seq2048-tp${tp}-${dtype}-mb${mb}" \
     --nodes "${nodes}" \
     --numproc-node "${numproc_node}" \
     --nthreads "${nthreads}" >> "${RESULTS_DIR}/result"
