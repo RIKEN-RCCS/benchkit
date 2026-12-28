@@ -61,15 +61,17 @@ done
 index_root=$(mktemp -d "${PWD}/.omnilearned-index.XXXXXXXX")
 export OMNILEARNED_INDEX_ROOT="$index_root"
 
-# Per-system config: DGX Spark's unified memory holds only b64; Genoa runs
+# Per-system config: Grand and DGX Spark use b64 to fit memory; Genoa runs
 # 25 iterations (18 s/step); Fugaku runs b8 per rank, one rank per CMG.
 CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain.yaml"
 case "${system}" in
-  RC_DGXSP) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_b64.yaml"
-            export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True ;;
+  Grand_G|RC_DGXSP) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_b64.yaml" ;;
   RC_GENOA|Camphor3) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_cpu.yaml" ;;
   Fugaku) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_fugaku.yaml" ;;
 esac
+if [[ "$system" == RC_DGXSP ]]; then
+  export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+fi
 CONFIG="${PWD}/omnilearned_bench.yaml"
 runtime_sif=""
 if [[ "${system}" == "Fugaku" ]]; then
