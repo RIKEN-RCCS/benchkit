@@ -355,6 +355,19 @@ printf report > "$output.ncu-rep"
         tool.chmod(0o700)
         self.env["PATH"] = str(directory) + os.pathsep + self.env["PATH"]
 
+    def test_relative_log_under_symlinked_working_directory_binds_to_run(self):
+        result = self.run_shell("""
+mkdir work
+ln -s work alias
+cd alias
+bk_run --log solver.log -- echo done
+bk_emit_result --from-log solver.log --exp Solver --fom 1
+""")
+        self.assert_ok(result)
+        self.assertNotIn("output association unavailable", result.stderr)
+        path, = (self.root / "results").glob("workflow_timing_*.json")
+        self.assertEqual(json.loads(path.read_text())["exp"], "Solver")
+
     def test_managed_profiles_keep_distinct_outputs_and_section_artifacts(self):
         self.profile_tools()
         result = self.run_shell('''
@@ -1158,6 +1171,8 @@ exit "$FIRST_EXIT"''',
             path.write_text("#!/bin/sh\n" + code + "\n")
             path.chmod(0o700)
         (tools / "mpirun").symlink_to("mpiexec")
+        # Prefer the fixture over a module function exported by an HPC login shell.
+        self.env.pop("BASH_FUNC_module%%", None)
         self.env.update(PATH=str(tools) + os.pathsep + self.env["PATH"],
                         FIXTURE_ROOT=str(self.root), FIRST_EXIT="0", CUDA_EXIT="0",
                         LQCD_DW_SOLVER_REPO_URL="https://example.invalid/solver.git")
@@ -1300,6 +1315,7 @@ echo '{"event":"fom","tokens_per_s":42}'
             ("FugakuCN", 12, "32,16,16,24", "2,2,4,3", 12, 12, "-np 48 -stdout-proc stdout -stderr-proc stderr ./bridge.elf alt_qxs", ["total"]),
             ("MiyabiG", 1, "32,8,8,12", "1,1,1,1", 2, 7, "-np 1 ./bridge_openacc.elf alt_accel", ["total_OpenACC", "total_CUCA"]),
             ("RIKYU", 1, "32,8,8,12", "1,1,1,1", 7, 7, "-np 1 --bind-to none ./bridge_openacc.elf alt_accel", ["total_OpenACC", "total_CUDA"]),
+            ("Grand_G", 1, "32,8,8,12", "1,1,1,1", 7, 7, "-np 1 --bind-to none ./bridge_openacc.elf alt_accel", ["total_OpenACC", "total_CUDA"]),
             ("MiyabiC", 1, "32,8,8,12", "1,1,1,2", 56, 7, "-np 2 ./bridge.elf alt_simd", ["total"]),
             ("AVX512", 1, "32,8,8,12", "1,1,1,1", 8, 7, "-np 1 ./bridge.elf alt_simd", ["total"]),
         )

@@ -343,7 +343,11 @@ bk_emit_result() {
       --from-log)
         shift
         [ "$#" -gt 0 ] || return 1
-        _bk_result_logs+=(--output "$1")
+        # Match bk_run's logical path even when the working directory is a symlink.
+        case "$1" in
+          /*) _bk_result_logs+=(--output "$1") ;;
+          *) _bk_result_logs+=(--output "$PWD/$1") ;;
+        esac
         ;;
       --fom)
         shift
