@@ -172,6 +172,15 @@ def test_retired_batch_forms_and_tickets_cannot_write(batch_portal, registry, co
     assert client.get("/budgets/batch").status_code == 404
 
 
+def test_configured_connection_label_is_display_only(portal, registry, monkeypatch):
+    monkeypatch.setenv("RESULT_SERVER_GITLAB_TARGETS", "kit=gitlab.com/group/benchkit")
+    client = portal[0].test_client()
+    login(client)
+    page = client.get("/budgets/group")
+    assert re.search(rb'value="gitlab:kit"[^>]*>GitLab.com / group/benchkit</option>', page.data)
+    assert registry.catalog(ADMIN)["connections"][0]["label"] == "kit"
+
+
 def test_individual_editor_saves_without_allocation(portal, registry, configured_target):
     app, _ = portal
     client = app.test_client()

@@ -448,7 +448,8 @@
                                         {% endif %}
                                             <div>
                                                 <dt>Target</dt>
-                                                <dd><span class="request-mono">{{ trigger.gitlab_target or 'default' }}</span> / <span class="request-mono">{{ trigger.target_ref or default_target_ref }}</span></dd>
+                                                {% set target = gitlab_targets | selectattr('id', 'equalto', trigger.gitlab_target) | first %}
+                                                <dd>{{ target.display_name if target else trigger.gitlab_target or 'default' }} / <span class="request-mono">{{ trigger.target_ref or default_target_ref }}</span></dd>
                                             </div>
                                         </dl>
                                         {% if not trigger.target_ref %}
@@ -695,7 +696,7 @@
                                 <select name="gitlab_target">
                                     {% if gitlab_targets %}
                                     {% for target in gitlab_targets %}
-                                    <option value="{{ target.id }}">{{ target.id }}</option>
+                                    <option value="{{ target.id }}">{{ target.display_name }}</option>
                                     {% endfor %}
                                     {% else %}
                                     <option value="">default</option>
@@ -727,7 +728,7 @@
                                 <select name="gitlab_target">
                                     {% if gitlab_targets %}
                                     {% for target in gitlab_targets %}
-                                    <option value="{{ target.id }}">{{ target.id }}</option>
+                                    <option value="{{ target.id }}">{{ target.display_name }}</option>
                                     {% endfor %}
                                     {% else %}
                                     <option value="">default</option>

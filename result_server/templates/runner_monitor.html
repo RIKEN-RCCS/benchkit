@@ -11,12 +11,12 @@
     <div class="connection-columns runner-columns" aria-hidden="true"><span>Connection</span><span>Runners</span><span>Observation</span></div>
     {% for target in catalog.targets %}
     <details class="connection-entry runner-entry">
-        <summary aria-label="Connection details: {{ target.id }}" aria-describedby="connection-state-{{ loop.index }}"><span class="connection-columns">
-            <strong>{{ target.id }}</strong><span>{{ target.count if target.count is not none else 'Unknown' }}</span>
+        <summary aria-label="Connection details: {{ names[target.id] }}" aria-describedby="connection-state-{{ loop.index }}"><span class="connection-columns">
+            <strong>{{ names[target.id] }}</strong><span>{{ target.count if target.count is not none else 'Unknown' }}</span>
             <span id="connection-state-{{ loop.index }}"><span class="runner-state {{ target.state }}">{{ observation_label(target.state) }}</span>{{ age(target.last_success_at, target.last_success_age) }}</span>
         </span></summary>
         <div class="runner-expanded">
-            <dl class="runner-facts"><dt>GitLab</dt><dd>{{ target.server }}</dd><dt>Project</dt><dd>{{ target.project }}</dd>
+            <dl class="runner-facts"><dt>Connection ID</dt><dd>{{ target.id }}</dd><dt>GitLab</dt><dd>{{ target.server }}</dd><dt>Project</dt><dd>{{ target.project }}</dd>
                 <dt>Scope</dt><dd>{% for kind in target.runner_types %}{{ kind | replace('_type', '') }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
                 <dt>Last success</dt><dd>{{ stamp(target.last_success_at) }}</dd><dt>Last attempt</dt><dd>{{ stamp(target.attempted_at) }}</dd>
                 {% if target.error %}<dt>Read error</dt><dd>{{ target.error }}</dd>{% endif %}</dl>
@@ -28,7 +28,7 @@
 <section class="runner-section" aria-labelledby="runners-title">
     <div class="runner-heading"><h2 id="runners-title">Runners <span class="runner-count">{{ runners | length }}</span></h2></div>
     <form class="runner-filters" method="GET">
-        <label>Connection<select name="target"><option value="">All connections</option>{% for target in catalog.targets %}<option value="{{ target.id }}" {% if selected_target == target.id %}selected{% endif %}>{{ target.id }}</option>{% endfor %}</select></label>
+        <label>Connection<select name="target"><option value="">All connections</option>{% for target in catalog.targets %}<option value="{{ target.id }}" {% if selected_target == target.id %}selected{% endif %}>{{ names[target.id] }}</option>{% endfor %}</select></label>
         <label>Heartbeat<select name="state"><option value="">All states</option>{% for state in ['online', 'offline', 'stale', 'never_contacted', 'unknown'] %}<option value="{{ state }}" {% if selected_state == state %}selected{% endif %}>{{ state | replace('_', ' ') | title }}</option>{% endfor %}</select></label>
         <label>Runner / tag<input type="search" name="q" value="{{ query }}" maxlength="200"></label>
         <button type="submit">Filter</button><a href="{{ url_for('runner_monitor.index') }}">Clear</a>
@@ -45,7 +45,7 @@
                     {{ age(runner.detail.last_success_at, runner.last_success_age) }}
                     {% if runner.manager_state != 'current' %}<span class="runner-warning">Managers: {{ observation_label(runner.manager_state) }}</span>{% endif %}
                 </span>
-                <span class="runner-connections"><span class="runner-field-label">Connections</span>{% for target in runner.targets %}<span>{{ target }}</span>{% endfor %}</span>
+                <span class="runner-connections"><span class="runner-field-label">Connections</span>{% for target in runner.targets %}<span>{{ names.get(target, target) }}</span>{% endfor %}</span>
                 <span class="runner-tags"><span class="runner-field-label">Tags</span>{% for tag in runner.record.get('tag_list', [])[:2] %}<code>{{ tag }}</code>{% else %}<span class="runner-muted">Not available</span>{% endfor %}
                     {% if runner.record.get('tag_list', []) | length > 2 %}<span class="runner-muted">+{{ runner.record.tag_list | length - 2 }} more</span>{% endif %}
                     {% if runner.state != 'current' and runner.record.tag_list %}<span class="runner-muted">Last known</span>{% endif %}
@@ -55,7 +55,7 @@
                 <div class="runner-detail-grid">
                     <section><h3>Runner</h3><dl class="runner-facts">
                         <dt>GitLab</dt><dd>{{ runner.server }}</dd><dt>Runner ID</dt><dd>{{ runner.id }}</dd><dt>Type</dt><dd>{{ record.runner_type | replace('_type', '') | title }}</dd>
-                        <dt>Connections</dt><dd class="runner-links">{% for target in runner.targets %}<a href="{{ url_for('runner_monitor.index', target=target) }}">{{ target }}</a>{% endfor %}</dd>
+                        <dt>Connections</dt><dd class="runner-links">{% for target in runner.targets %}<a href="{{ url_for('runner_monitor.index', target=target) }}">{{ names.get(target, target) }}</a>{% endfor %}</dd>
                         <dt>Tags{% if runner.state != 'current' %} (last known){% endif %}</dt><dd>{% for tag in runner.record.tag_list %}<code class="runner-detail-tag">{{ tag }}</code>{% else %}Not available{% endfor %}</dd>
                         <dt>Scheduling</dt><dd>{% if runner.state != 'current' or record.paused is none %}Unknown{% elif record.paused %}Paused{% else %}Not paused{% endif %}</dd>
                         {% if runner.record.access_level %}<dt>Access level</dt><dd>{{ runner.record.access_level }}</dd>{% endif %}

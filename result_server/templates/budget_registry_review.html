@@ -8,7 +8,7 @@
 {% if name not in data %}-
 {% elif name == 'assigned' %}{{ 'Assigned' if value else 'Not assigned' }}
 {% elif input_type == 'checkbox' %}{{ 'Enabled' if value else 'Disabled' }}
-{% elif input_type in ['budgets', 'execution_accounts', 'connections'] %}{% set match = catalog[input_type] | selectattr('id', 'equalto', value) | first %}{% if match %}{{ match.display_label if input_type == 'execution_accounts' else match.label }}{% elif input_type == 'execution_accounts' and values.get('new_account') %}New execution settings{% elif input_type == 'connections' and values.get('new_connection') %}{{ values.connection_label }}{% else %}-{% endif %}
+{% elif input_type in ['budgets', 'execution_accounts', 'connections'] %}{% set match = catalog[input_type] | selectattr('id', 'equalto', value) | first %}{% if match %}{{ match.display_label if input_type == 'execution_accounts' else match | budget_connection_name }}{% elif input_type == 'execution_accounts' and values.get('new_account') %}New execution settings{% elif input_type == 'connections' and values.get('new_connection') %}{{ values.connection_label }}{% else %}-{% endif %}
 {% elif value is none %}-
 {% else %}{{ value or '-' }}{% endif %}
 {% endmacro %}

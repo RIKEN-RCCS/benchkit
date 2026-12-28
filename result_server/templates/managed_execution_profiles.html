@@ -304,7 +304,8 @@
                                 {% endif %}
                                     <div>
                                         <dt>Target</dt>
-                                        <dd><span class="managed-mono">{{ trigger.gitlab_target or 'default' }}</span> / <span class="managed-mono">{{ trigger.target_ref or default_target_ref }}</span></dd>
+                                        {% set target = gitlab_targets | selectattr('id', 'equalto', trigger.gitlab_target) | first %}
+                                        <dd>{{ target.display_name if target else trigger.gitlab_target or 'default' }} / <span class="managed-mono">{{ trigger.target_ref or default_target_ref }}</span></dd>
                                     </div>
                                 </dl>
                             </li>

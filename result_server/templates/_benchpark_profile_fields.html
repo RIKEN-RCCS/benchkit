@@ -7,7 +7,16 @@
             </select>
         </label>
         <label>Benchpark GitLab target
-            <input name="benchpark_gitlab_target" value="{{ pipeline.get('gitlab_target', '') }}">
+            {% set selected = pipeline.get('gitlab_target', '') %}
+            <select name="benchpark_gitlab_target">
+                <option value=""></option>
+                {% if selected and selected not in gitlab_targets | map(attribute='id') | list %}
+                <option value="{{ selected }}" selected>{{ selected }} (Unavailable)</option>
+                {% endif %}
+                {% for target in gitlab_targets %}
+                <option value="{{ target.id }}" {% if target.id == selected %}selected{% endif %}>{{ target.display_name }}</option>
+                {% endfor %}
+            </select>
             <span class="field-help">Use the same target for manual and scheduled runs.</span>
         </label>
         <label>Benchpark site

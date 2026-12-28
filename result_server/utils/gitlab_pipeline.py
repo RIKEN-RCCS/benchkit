@@ -15,6 +15,14 @@ GITLAB_REPO_RE = re.compile(r"^[A-Za-z0-9_.:-]+/[A-Za-z0-9_.~/:-]+(?:\\.git)?$")
 GITLAB_TARGET_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 
+def gitlab_project_label(server: str, project: str) -> str:
+    """Display only; never use this label for routing or credential selection."""
+    host = server.removeprefix("https://").removeprefix("http://").rstrip("/")
+    if host.lower() == "gitlab.com":
+        host = "GitLab.com"
+    return f"{host} / {project.removesuffix('.git')}"
+
+
 @dataclass(frozen=True)
 class GitLabPipelineTarget:
     """Configured GitLab pipeline destination."""
@@ -22,6 +30,11 @@ class GitLabPipelineTarget:
     id: str
     repo: str
     token_env: str
+
+    @property
+    def display_name(self) -> str:
+        parts = _split_gitlab_repo(self.repo)
+        return gitlab_project_label(*parts) if parts else self.id
 
 
 @dataclass(frozen=True)

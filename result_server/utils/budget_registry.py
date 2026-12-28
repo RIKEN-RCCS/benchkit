@@ -394,6 +394,30 @@ class BudgetRegistry:
             records.append(record)
         return records + list(configured.values())
 
+    def remove_retired_connection(self, actor, expected_revision, *, connection_id, preview=False):
+        """Remove an unconfigured target and its unused accounts, retaining registry history."""
+        with self._edit(actor, expected_revision, preview=preview) as conn:
+            if self._schema(conn) not in (4, 5):
+                raise RegistryError("Budget groups are required")
+            record = conn.execute("SELECT * FROM connections WHERE id=?", (connection_id,)).fetchone()
+            targets, errors = configured_gitlab_targets()
+            if (errors or not targets or not record or not record["target_id"]
+                    or connection_id != "gitlab:" + record["target_id"]
+                    or any(t.id == record["target_id"] for t in targets)):
+                raise RegistryError("Connection is not a retired configured target")
+            accounts = conn.execute("SELECT * FROM execution_accounts WHERE connection_id=? ORDER BY id",
+                                    (connection_id,)).fetchall()
+            for account in accounts:
+                if conn.execute("""SELECT 1 FROM destinations WHERE account_id=?
+                                   UNION ALL SELECT 1 FROM budget_defaults WHERE account_id=?""",
+                                (account["id"], account["id"])).fetchone():
+                    raise RegistryError("Remove Budget references before retiring the connection")
+            for account in accounts:
+                conn.execute("DELETE FROM execution_accounts WHERE id=?", (account["id"],))
+                self._record(conn, actor, "execution_accounts", account["id"], dict(account), None)
+            conn.execute("DELETE FROM connections WHERE id=?", (connection_id,))
+            return self._record(conn, actor, "connections", connection_id, dict(record), None)
+
     def _ensure_connection(self, conn, actor, id, expected=None):
         record = next((row for row in self._connections(conn) if row["id"] == id), None)
         if not record or not record["available"]:

@@ -135,6 +135,9 @@ def test_filters_escaping_and_no_gitlab_requests_on_view(portal, observations, m
     login(client)
     response = client.get("/runners/?target=second&q=example-run")
     assert response.status_code == 200
+    assert b"gitlab.example.org / group/second" in response.data
+    assert b'value="second" selected' in response.data
+    assert b"Connection ID</dt><dd>second</dd>" in response.data
     assert b"&lt;script&gt;" in response.data
     assert b"<script>alert" not in response.data
     assert b"No runners match" in client.get("/runners/?target=missing").data
