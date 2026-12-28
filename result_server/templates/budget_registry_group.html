@@ -42,7 +42,7 @@
                     {% set connection = catalog.connections | selectattr('id', 'equalto', effective.get('connection_id')) | first | default({}) %}
                     <span data-target-mode {% if target and target_choices %}hidden{% endif %}>{{ ('Saved settings' if override else 'Common settings') if target else 'Not selected' }}</span>
                     <dl class="budget-target-settings" data-target-summary {% if not target %}hidden{% endif %}>
-                        <dt>GitLab</dt><dd data-target-connection>{{ connection.get('label', 'Not selected') }}</dd>
+                        <dt>GitLab</dt><dd data-target-connection>{{ connection | budget_connection_name }}</dd>
                         <dt>Build</dt><dd data-target-build>{{ effective.get('build_tag') or 'Not specified' }}</dd>
                         <dt>Run</dt><dd data-target-run>{{ effective.get('run_tag') or 'Not specified' }}</dd>
                     </dl></td>

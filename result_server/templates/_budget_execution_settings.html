@@ -14,7 +14,7 @@
         <label for="budget-field-connection_id">GitLab connection</label>
         <select id="budget-field-connection_id" name="connection_id" aria-describedby="budget-help-connection_id" required>
             <option value="">{{ 'Select' if catalog.connections else 'No GitLab connections' }}</option>
-            {% for option in catalog.connections %}<option value="{{ option.id }}" {% if selected.get('connection_id') == option.id %}selected{% endif %} {% if not option.available %}disabled{% endif %}>{{ option.label }}{% if not option.available %} (Unavailable){% endif %}</option>{% endfor %}
+            {% for option in catalog.connections %}<option value="{{ option.id }}" {% if selected.get('connection_id') == option.id %}selected{% endif %} {% if not option.available %}disabled{% endif %}>{{ option | budget_connection_name }}{% if not option.available %} (Unavailable){% endif %}</option>{% endfor %}
         </select>
         {{ field_help('connection_id', 'GitLab connection') }}
     </div>

@@ -5,6 +5,7 @@ import os
 from flask import Blueprint, current_app, make_response, redirect, render_template, request, session, url_for
 
 from utils.encrypted_sqlite import EncryptedDatabaseError
+from utils.gitlab_pipeline import gitlab_project_label
 from utils.runner_observations import RunnerObservations, presentation
 from utils.user_store import get_user_store
 
@@ -61,5 +62,6 @@ def index():
         if query and query.casefold() not in searchable:
             continue
         selected.append(row)
-    return make_response(render_template("runner_monitor.html", catalog=catalog, runners=selected,
+    names = {row["id"]: gitlab_project_label(row["server"], row["project"]) for row in catalog["targets"]}
+    return make_response(render_template("runner_monitor.html", catalog=catalog, runners=selected, names=names,
                                          selected_target=target, selected_state=state, query=query))

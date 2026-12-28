@@ -329,6 +329,8 @@ def test_manual_controls_keep_benchkit_default_but_require_benchpark_ref(configu
         kit = next(row for row in rows if 'value="kit-qws"' in row)
         assert 'name="target_ref" required' in park
         assert re.search(r'<option value="park"\s+selected>', park)
+        assert 'swc.example.org / group/park' in park
+        assert 'gitlab.example.org / group/kit' in kit
         assert 'type="hidden" name="target_ref" value="main"' in kit
     finally:
         _cleanup(dirs)

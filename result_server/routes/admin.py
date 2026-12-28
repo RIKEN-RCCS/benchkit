@@ -1201,6 +1201,7 @@ def managed_profiles():
         flash(f"Profile event history could not be loaded: {exc}")
     return render_template(
         "managed_execution_profiles.html",
+        gitlab_targets=configured_gitlab_targets()[0],
         profile_result=profile_result,
         managed_profiles=managed_profile_rows,
         is_admin=_session_is_admin(),

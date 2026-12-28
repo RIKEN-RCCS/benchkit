@@ -140,6 +140,26 @@ def _scheduled_trigger(**overrides):
     return normalized
 
 
+def test_execution_and_trigger_project_names_keep_target_ids(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESULT_SERVER_GITLAB_TARGETS", "kit=gitlab.com/group/benchkit")
+    db = tmp_path / "profiles.sqlite"
+    store = ExecutionProfileStore(str(db))
+    store.upsert_profile(_profile(), actor="admin@test.com")
+    store.upsert_trigger_definition(_scheduled_trigger(gitlab_target="kit"), actor="admin@test.com")
+    app, dirs = _admin_app(db)
+    try:
+        with app.test_client() as client:
+            _login_admin(client)
+            profiles = client.get("/admin/execution-profiles?tab=profiles")
+            triggers = client.get("/admin/execution-profiles?tab=triggers")
+        assert b'name="gitlab_target" value="kit"' in profiles.data
+        assert b'GitLab.com / group/benchkit' in profiles.data
+        assert b'value="kit"' in triggers.data
+        assert triggers.data.count(b'GitLab.com / group/benchkit') >= 2
+    finally:
+        _cleanup(dirs)
+
+
 def test_execution_profile_store_creates_sqlite_registry(tmp_path):
     db_path = tmp_path / "cx_portal.sqlite3"
     store = ExecutionProfileStore(str(db_path))

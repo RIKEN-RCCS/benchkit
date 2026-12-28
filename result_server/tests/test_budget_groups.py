@@ -71,6 +71,46 @@ def test_group_preview_and_canonical_resolution(registry, configured_target):
             registry.resolve(ADMIN, target["id"])
 
 
+def test_remove_retired_connection_preserves_other_budgets_and_history(registry, configured_target, monkeypatch):
+    active = "example=gitlab.example.org/group/project"
+    monkeypatch.setenv("RESULT_SERVER_GITLAB_TARGETS", active + ",old=gitlab.example.org/group/old")
+    values = group_values()
+    revision = registry.save_budget_group(ADMIN, 0, **values)
+    for name in ("old-a", "old-b"):
+        revision = registry.save_account(ADMIN, revision, id=name, label=name, system=values["system"],
+                                         connection_id="gitlab:old", build_tag="", run_tag="old")
+    values["new_account"] = False
+    values["targets"][1]["account_id"] = "old-b"
+    revision = registry.save_budget_group(ADMIN, revision, **values)
+
+    def remove(**kwargs):
+        return registry.remove_retired_connection(ADMIN, revision, connection_id="gitlab:old", **kwargs)
+
+    with pytest.raises(RegistryError):
+        remove()
+    monkeypatch.setenv("RESULT_SERVER_GITLAB_TARGETS", active)
+    with pytest.raises(RegistryError):
+        remove()
+    values["targets"].pop()
+    revision = registry.save_budget_group(ADMIN, revision, **values)
+    before = registry.management_catalog(ADMIN)
+    with pytest.raises(RegistryPermissionError):
+        registry.remove_retired_connection(MANAGER, revision, connection_id="gitlab:old")
+    with pytest.raises(RegistryConflict):
+        registry.remove_retired_connection(ADMIN, revision - 1, connection_id="gitlab:old")
+    assert remove(preview=True) == revision + 3
+    assert registry.management_catalog(ADMIN) == before
+    assert remove() == revision + 3
+    after = registry.management_catalog(ADMIN)
+    for field in ("budgets", "destinations", "budget_defaults"):
+        assert after[field] == before[field]
+    assert [c["id"] for c in after["connections"]] == ["gitlab:example"]
+    assert [a["id"] for a in after["execution_accounts"]] == ["common-settings"]
+    assert {r["entity_id"] for r in after["history"] if r["after_json"] == "null"} == {
+        "target-b", "old-a", "old-b", "gitlab:old"}
+    assert registry.resolve(ADMIN, "target-a")["route"]["run_tag"] == "shared-run"
+
+
 def test_target_override_can_use_another_connection_and_tags(registry, configured_target):
     values = group_values()
     revision = registry.save_budget_group(ADMIN, 0, **values)

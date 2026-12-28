@@ -29,7 +29,8 @@
                         {% endif %}
                     </td>
                     <td>
-                        <span class="profile-mono">{{ trigger.gitlab_target or 'default' }}</span>
+                        {% set target = gitlab_targets | selectattr('id', 'equalto', trigger.gitlab_target) | first %}
+                        <span>{{ target.display_name if target else trigger.gitlab_target or 'default' }}</span>
                         / <span class="profile-mono">{{ trigger.target_ref or default_target_ref }}</span>
                         {% if not trigger.target_ref %}
                         <span class="trigger-target-warning">ref not set</span>
@@ -101,7 +102,7 @@
             <select name="gitlab_target">
                 {% if gitlab_targets %}
                 {% for target in gitlab_targets %}
-                <option value="{{ target.id }}" {% if selected_trigger_target == target.id %}selected{% endif %}>{{ target.id }}</option>
+                <option value="{{ target.id }}" {% if selected_trigger_target == target.id %}selected{% endif %}>{{ target.display_name }}</option>
                 {% endfor %}
                 {% else %}
                 <option value="">default</option>

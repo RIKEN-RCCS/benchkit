@@ -14,12 +14,20 @@ from utils.budget_registry import BudgetRegistry, RegistryActor, RegistryConflic
 from utils.budget_runner_choices import runner_choices
 from utils.budget_registry_display import decorate_catalog
 from utils.encrypted_sqlite import EncryptedDatabaseError
+from utils.gitlab_pipeline import gitlab_project_label
 from utils.rate_limit import rate_limited
 from utils.runner_observations import RunnerObservations
 from utils.user_store import get_user_store
 
 
 budget_registry_bp = Blueprint("budget_registry", __name__)
+
+
+@budget_registry_bp.app_template_filter("budget_connection_name")
+def _connection_name(connection):
+    if connection.get("target_id") and connection["available"]:
+        return gitlab_project_label(connection["server_url"], connection["project_path"])
+    return connection.get("label", "Not selected")
 
 
 @budget_registry_bp.after_request
@@ -184,7 +192,7 @@ def _context():
     connections = {row["id"]: row for row in catalog["connections"]}
     for account in catalog["execution_accounts"]:
         connection = connections.get(account["connection_id"], {})
-        name = connection.get("label", "Unavailable connection")
+        name = _connection_name(connection) if connection else "Unavailable connection"
         if connection and not connection["available"]:
             name += " (Unavailable)"
         account["display_label"] = (f"{name} / Build: {account['build_tag'] or '-'} / "

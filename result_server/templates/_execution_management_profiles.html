@@ -66,11 +66,12 @@
                                 {% if gitlab_targets | length > 1 %}
                                 <select name="gitlab_target" aria-label="GitLab target">
                                     {% for target in gitlab_targets %}
-                                    <option value="{{ target.id }}" {% if row_pipeline.get('backend') == 'benchpark' and row_pipeline.get('gitlab_target') == target.id %}selected{% endif %}>{{ target.id }}</option>
+                                    <option value="{{ target.id }}" {% if row_pipeline.get('backend') == 'benchpark' and row_pipeline.get('gitlab_target') == target.id %}selected{% endif %}>{{ target.display_name }}</option>
                                     {% endfor %}
                                 </select>
                                 {% else %}
                                 <input type="hidden" name="gitlab_target" value="{{ gitlab_targets[0].id }}">
+                                <span>{{ gitlab_targets[0].display_name }}</span>
                                 {% endif %}
                                 {% else %}
                                 <input type="hidden" name="gitlab_target" value="">

@@ -50,7 +50,7 @@
         {% for option in catalog[input_type] %}
         <option value="{{ option.id }}" {% if selected.get(name) == option.id %}selected{% endif %}
                 {% if option.available is defined and not option.available %}disabled{% endif %}
-                {% if option.system is defined %}data-system="{{ option.system }}"{% endif %}>{% if input_type == 'execution_accounts' %}{{ option.display_label }}{% else %}{{ option.label }}{% if option.system is defined %} @ {{ option.system }}{% endif %}{% endif %}</option>
+                {% if option.system is defined %}data-system="{{ option.system }}"{% endif %}>{% if input_type == 'execution_accounts' %}{{ option.display_label }}{% else %}{{ option | budget_connection_name }}{% if option.system is defined %} @ {{ option.system }}{% endif %}{% endif %}</option>
         {% endfor %}
     </select>
 {% elif input_type == 'systems' %}
