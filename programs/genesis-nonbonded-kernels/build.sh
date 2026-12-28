@@ -34,14 +34,19 @@ case "$system" in
     version="--version"
     archopt="MARCH=armv8.2-a+sve"
     ;;
-    Flow2_Type1)
-    module purge
-    module load gcc/11
-    comp=gfortran
-    dir="normal_${comp}_omp_dir"
-    version="--version"
-    archopt="MARCH=x86-64-v4"
-    ;;
+    Grand_C|Flow2_Type1)
+        if [[ "$system" == Grand_C ]]; then
+            source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+            grand_load_modules gcc/11
+        else
+            module purge
+            module load gcc/11
+        fi
+        comp=gfortran
+        dir="normal_${comp}_omp_dir"
+        version="--version"
+        archopt="MARCH=x86-64-v4"
+        ;;
     Camphor3)
         module switch PrgEnvIntel PrgEnvGCC/2023
         module load gcc/12.2.0
@@ -92,12 +97,17 @@ for i in "${!name_list[@]}"; do
 	echo "Looping over name='$name', dir='$dir_path'"
 	cd "$dir_path" || { echo "cd failed to '$dir_path'"; exit 1; }
     # An existing checkout may contain objects built with a different target.
-    if [[ "$system" == RIKYU ]]; then make clean; fi
+    if [[ "$system" == RIKYU || "$system" == Grand_C ]]; then make clean; fi
     make FC="${comp}" OMP=omp SIMD=dir KIND="${name}" ${archopt}
     cp "$dir/kernel" "../../artifacts/kernel_${name}"
 	cd - > /dev/null
 done
 	
+if [[ "$system" == Grand_C ]]; then
+    mkdir -p ../artifacts/data
+    cp data/data_kernel_{generic,Oct}.bz2 ../artifacts/data/
+    git rev-parse HEAD > ../artifacts/input_commit
+fi
 "${comp}" "${version}"
 
 cd ..

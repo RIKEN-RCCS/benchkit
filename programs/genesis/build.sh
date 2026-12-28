@@ -333,9 +333,14 @@ case "$system" in
         make_args=(-j4)
         version="--version"
         ;;
-    Flow2_Type1)
-        module purge
-        module load oneapi/2026.1.0 impi/2021.18
+    Grand_C|Flow2_Type1)
+        if [[ "$system" == Grand_C ]]; then
+            source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+            grand_load_modules intel/2025.3.0 impi/2021.17
+        else
+            module purge
+            module load oneapi/2026.1.0 impi/2021.18
+        fi
         FC=mpiifx
         CC=mpiicx
         F77=mpiifx
@@ -433,6 +438,23 @@ if [[ "$system" == Flow2_Type2 ]]; then
 fi
 make install
 cp "bin/spdyn" "../artifacts/"
+if [[ "$system" == Grand_C ]]; then
+    # Fetch the independent p8 input on the login node, preserving build provenance.
+    input_repo=../genesis_benchmark_input
+    input_path=npt/genesis2.0beta_3.5fs/apoa1
+    if [[ ! -d "$input_repo/.git" ]]; then
+        git clone --branch "${GENESIS_INPUT_BRANCH:-main}" \
+            https://github.com/genesis-release-r-ccs/genesis_benchmark_input.git "$input_repo"
+    fi
+    if [[ -n "${GENESIS_INPUT_COMMIT:-}" ]]; then
+        [[ "$GENESIS_INPUT_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+        git -C "$input_repo" checkout --detach "$GENESIS_INPUT_COMMIT"
+    fi
+    mkdir -p "../artifacts/$input_path" ../artifacts/inputs
+    cp "$input_repo/$input_path/p8.inp" "../artifacts/$input_path/"
+    cp -a "$input_repo/inputs/apoa1" ../artifacts/inputs/
+    git -C "$input_repo" rev-parse HEAD > ../artifacts/input_commit
+fi
 echo "done."
 
 "${FC}" "${version}"

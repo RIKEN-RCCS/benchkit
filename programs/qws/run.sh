@@ -36,7 +36,12 @@ print_results() {
         --fom "$fom" --fom-unit s --fom-version DDSolverJacobi --exp "$exp" --nodes "$nodes" --numproc-node "$np" --nthreads "$nthreads"
 }
 
-bk_fetch_recorded_source "${REPO_URL}" "${REPO_DIR}" "${BRANCH}" "${SOURCE_COMMIT}"
+if [[ "$system" == Grand_C || "$system" == Grand_G ]]; then
+    [[ "$nodes" == 1 && "$numproc_node" == 1 ]] || { echo "QWS CASE0 requires one MPI rank" >&2; exit 1; }
+    cp -a "artifacts/$REPO_DIR" .
+else
+    bk_fetch_recorded_source "${REPO_URL}" "${REPO_DIR}" "${BRANCH}" "${SOURCE_COMMIT}"
+fi
 
 if [[ -f artifacts/main ]]; then
     cp artifacts/main "${REPO_DIR}"
@@ -135,23 +140,11 @@ case "$system" in
         print_results CASE0 CASE0 ${numproc_node} >> ../results/result
         ;;
     Grand_C|Grand_G)
-        qws_numproc=$((nodes * numproc_node))
-        module load intel impi
-        if [[ -n "${I_MPI_ROOT:-}" && -d "${I_MPI_ROOT}/bin" ]]; then
-            export PATH="${I_MPI_ROOT}/bin:${PATH}"
-        fi
-        qws_mpi_launcher=$(command -v mpirun || command -v mpiexec || command -v mpiexec.hydra || true)
-        if [[ -z "$qws_mpi_launcher" ]]; then
-            echo "qws: mpirun/mpiexec/mpiexec.hydra not found after module load intel impi" >&2
-            echo "qws: PATH=${PATH}" >&2
-            echo "qws: MPI launcher candidates:" >&2
-            type -a mpirun mpiexec mpiexec.hydra mpiicc mpiicpc mpiicpx 2>&1 >&2 || true
-            echo "qws: loaded modules:" >&2
-            module list >&2 || true
-            exit 1
-        fi
-        bk_run --log CASE0 --parameter-input --launcher "$qws_mpi_launcher" -n ${qws_numproc} -- ./main "${qws_case0_args[@]}"
-        print_results CASE0 CASE0 ${numproc_node} >> ../results/result
+        export OMP_PLACES=cores OMP_PROC_BIND=close I_MPI_PIN_DOMAIN=omp
+        source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+        grand_load_modules intel/2023.2.0 impi/2021.10.0
+        bk_run --log CASE0 --parameter-input --launcher mpirun -n 1 -- ./main "${qws_case0_args[@]}"
+        print_results CASE0 CASE0 1 >> ../results/result
         ;;
     AOBA_A|AOBA_B|AOBA_S)
         qws_numproc=$((nodes * numproc_node))

@@ -35,19 +35,27 @@ echo "[${REPO_DIR}] Running on system: $system"
 
 echo "System=$system Nodes=$nodes numproc=$numproc nthreads=$nthreads"
 # Input checkout must not overwrite the build source_info.env.
-if [[ ! -d "$REPO_DIR/.git" ]]; then
-    if [[ -e "$REPO_DIR" ]]; then
-        echo "Input directory is not a Git checkout: $REPO_DIR" >&2
-        exit 1
+if [[ "$system" == Grand_C ]]; then
+    input_source_commit=$(cat "$artifactsdir/input_commit")
+    [[ -z "$INPUT_COMMIT" || "$INPUT_COMMIT" == "$input_source_commit" ]] || exit 1
+    mkdir -p "$REPO_DIR/$dir_path"
+    cp "$artifactsdir/$dir_path/$input" "$REPO_DIR/$dir_path/"
+    cp -a "$artifactsdir/inputs" "$REPO_DIR/"
+else
+    if [[ ! -d "$REPO_DIR/.git" ]]; then
+        if [[ -e "$REPO_DIR" ]]; then
+            echo "Input directory is not a Git checkout: $REPO_DIR" >&2
+            exit 1
+        fi
+        git clone --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
     fi
-    git clone --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
-fi
-if [[ -n "$INPUT_COMMIT" ]]; then
-    [[ "$INPUT_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid GENESIS input commit" >&2; exit 1; }
-    git -C "$REPO_DIR" checkout --detach "$INPUT_COMMIT"
-fi
+    if [[ -n "$INPUT_COMMIT" ]]; then
+        [[ "$INPUT_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid GENESIS input commit" >&2; exit 1; }
+        git -C "$REPO_DIR" checkout --detach "$INPUT_COMMIT"
+    fi
 
-input_source_commit=$(git -C "${REPO_DIR}" rev-parse HEAD)
+    input_source_commit=$(git -C "${REPO_DIR}" rev-parse HEAD)
+fi
 bk_record_input \
     --dataset-id apoa1-p8 \
     --result-exp "$exp" \
@@ -198,7 +206,7 @@ genesis_rikyu_apptainer_run_prefix() {
 
 case "$system" in
   Flow2_Type2)
-    [[ "$nodes" = 1 && "$numproc" = 8 ]] || { echo "Flow2 p8 requires eight MPI ranks on one node" >&2; exit 1; }
+    [[ "$nodes" = 1 && "$numproc" = 8 ]] || { echo "GENESIS p8 requires eight MPI ranks on one node" >&2; exit 1; }
     module purge
     module load nvhpc/26.5 nv-hpcx/26.5
     source "$BK_BENCHKIT_ROOT/programs/genesis/flow2_type2_env.sh"
@@ -206,10 +214,15 @@ case "$system" in
     bk_run --log "$output" -- mpirun -n "$numproc" --bind-to core --map-by "ppr:${numproc_node}:node:PE=${nthreads}" ./"$binary" "$input.sub"
     bash "$SCRIPT_DIR/programs/genesis/validate_cpu_run.sh" "$output" "$input.sub"
     ;;
-  Flow2_Type1)
-    [[ "$nodes" = 1 && "$numproc" = 8 ]] || { echo "Flow2 p8 requires eight MPI ranks on one node" >&2; exit 1; }
-    module purge
-    module load oneapi/2026.1.0 impi/2021.18
+  Grand_C|Flow2_Type1)
+    [[ "$nodes" = 1 && "$numproc" = 8 ]] || { echo "GENESIS p8 requires eight MPI ranks on one node" >&2; exit 1; }
+    if [[ "$system" == Grand_C ]]; then
+        source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+        grand_load_modules intel/2025.3.0 impi/2021.17
+    else
+        module purge
+        module load oneapi/2026.1.0 impi/2021.18
+    fi
     export OMP_NUM_THREADS="$nthreads" OMP_PLACES=cores OMP_PROC_BIND=close
     export MKL_NUM_THREADS=1 I_MPI_PIN_DOMAIN=omp
     bk_run --log "$output" -- mpirun -n "$numproc" ./"$binary" "$input.sub"

@@ -31,3 +31,10 @@ with a 30-minute limit including native compilation. Normal CI uses the
 Flow2 Type II queue template (t2-single). Scheduler validation was completed
 on t2-debug with all three numerical checks passing for each case. This is
 a Grace CPU route and does not use GPU kernels.
+
+## Grand_C
+
+The login build uses GCC 11 and `MARCH=x86-64-v4`. It stages the two
+compressed inputs and their source revision with the three kernels.
+The one-process run uses 64 OpenMP threads and expands the inputs in its
+working directory. Allow about 6 GB for those files.

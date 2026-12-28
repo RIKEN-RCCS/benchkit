@@ -26,14 +26,19 @@ case "$system" in
         launcher=(srun --ntasks=1 --cpus-per-task="$nthreads" --cpu-bind=cores)
         ;;
     Flow2_Type2)
-        [[ "$nodes" = 1 && "$numproc_node" = 1 ]] || { echo "Flow2 kernels require one node and one process" >&2; exit 1; }
+        [[ "$nodes" = 1 && "$numproc_node" = 1 ]] || { echo "Kernels require one node and one process" >&2; exit 1; }
         module purge
         export OMP_PLACES=cores OMP_PROC_BIND=close
         ;;
-    Flow2_Type1)
-        [[ "$nodes" = 1 && "$numproc_node" = 1 ]] || { echo "Flow2 kernels require one node and one process" >&2; exit 1; }
-        module purge
-        module load gcc/11
+    Grand_C|Flow2_Type1)
+        [[ "$nodes" = 1 && "$numproc_node" = 1 ]] || { echo "Kernels require one node and one process" >&2; exit 1; }
+        if [[ "$system" == Grand_C ]]; then
+            source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
+            grand_load_modules gcc/11
+        else
+            module purge
+            module load gcc/11
+        fi
         export OMP_PLACES=cores OMP_PROC_BIND=close
         ;;
     Camphor3)
@@ -54,9 +59,17 @@ case "$system" in
         ;;
 esac
 
-# Restore the source commit recorded by the build, including cached builds.
-bk_fetch_recorded_source "$REPO_URL" "$REPO_DIR" "$BRANCH" "$SOURCE_COMMIT"
-input_commit=$(git -C "$REPO_DIR" rev-parse HEAD)
+if [[ "$system" == Grand_C ]]; then
+    input_commit=$(cat "$artifactsdir/input_commit")
+    for directory in "${dir_list[@]}"; do
+        mkdir -p "$REPO_DIR/$directory"
+    done
+    cp -a "$artifactsdir/data" "$REPO_DIR/"
+else
+    # Restore the source commit recorded by the build, including cached builds.
+    bk_fetch_recorded_source "$REPO_URL" "$REPO_DIR" "$BRANCH" "$SOURCE_COMMIT"
+    input_commit=$(git -C "$REPO_DIR" rev-parse HEAD)
+fi
 
 for i in "${!name_list[@]}"; do
     cp "${artifactsdir}/kernel_${name_list[i]}" "${REPO_DIR}/${dir_list[i]}/kernel"

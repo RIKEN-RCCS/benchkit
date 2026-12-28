@@ -7,6 +7,14 @@ environment variables documented here. They are local conveniences for
 layers through common artifacts such as `results/result`, `SECTION:` metadata,
 and `padata*.tgz`.
 
+## Grand_C
+
+Grand_C builds mixed-precision GENESIS with Intel 2025.3.0 and Intel MPI
+2021.17. The login build stages the p8 input and its revision alongside
+`spdyn`. The run uses eight ranks with eight threads each and checks the
+final step, finite energy output and positive dynamics time. Set
+`GENESIS_INPUT_BRANCH` or `GENESIS_INPUT_COMMIT` at build time.
+
 ## NVIDIA GPU Run And NCU Collection
 
 For NVIDIA GPU systems, `run.sh` first runs GENESIS without a profiler and
