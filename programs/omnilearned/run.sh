@@ -26,6 +26,14 @@ export PYTHONPATH="${BK_RUNTIME_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}"
 # the configured path, so DATA must be that path's parent, not
 # <dataset>/<split> itself.
 case "${system}" in
+  Camphor3)
+    [[ "$nodes" == 1 && "$numproc_node" == 1 && "$nthreads" == 64 ]] || {
+      echo "Camphor3 requires one node, one process and 64 threads" >&2
+      exit 1
+    }
+    DATA="${BK_OMNILEARNED_DATA:?Set BK_OMNILEARNED_DATA to the parent of top/}"
+    export GLOO_SOCKET_IFNAME=lo
+    ;;
   RIKYU) DATA="${BK_OMNILEARNED_DATA:-/data1/rkp00015/CX_input/omnilearned}" ;;
   RC_GH200|RC_DGXSP|RC_GENOA) DATA="${BK_OMNILEARNED_DATA:-/lvs0/dne1/rccs-nghpcadu/CX_input/omnilearned/top}" ;;
   Fugaku) DATA="${BK_OMNILEARNED_DATA:-/vol0200/share/ra000009/CX_input/omnilearned}" ;;
@@ -52,7 +60,7 @@ CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain.yaml"
 case "${system}" in
   RC_DGXSP) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_b64.yaml"
             export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True ;;
-  RC_GENOA) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_cpu.yaml" ;;
+  RC_GENOA|Camphor3) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_cpu.yaml" ;;
   Fugaku) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_fugaku.yaml" ;;
 esac
 CONFIG="${PWD}/omnilearned_bench.yaml"
@@ -80,7 +88,7 @@ touch .run_marker
 
 status=0
 case "${system}" in
-  RIKYU|RC_GH200|RC_DGXSP|RC_GENOA)
+  RIKYU|RC_GH200|RC_DGXSP|RC_GENOA|Camphor3)
     # torchrun replaces the repo's srun-based shell/run.sh: ddp_setup() reads
     # only RANK/LOCAL_RANK/WORLD_SIZE. Multi-node is one agent per node; the
     # inner srun pins --ntasks to the node count, or a 4-tasks-per-node

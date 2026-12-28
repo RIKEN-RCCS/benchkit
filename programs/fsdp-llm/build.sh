@@ -11,9 +11,10 @@ source scripts/bk_functions.sh
 
 mkdir -p "${ARTIFACT_DIR}"
 
+venv_python=python3
 # torch 2.11.0 and transformers 4.57.6, as in the Fugaku image.
 venv_stack() {  # venv_stack <torch index args...>: a venv with the stack in artifacts/venv
-  python3 -m venv "${ARTIFACT_DIR}/venv"
+  "$venv_python" -m venv "${ARTIFACT_DIR}/venv"
   "${ARTIFACT_DIR}/venv/bin/pip" install --upgrade pip
   "${ARTIFACT_DIR}/venv/bin/pip" install numpy "torch==2.11.0" "$@"
   "${ARTIFACT_DIR}/venv/bin/pip" install "transformers==4.57.6"
@@ -28,7 +29,8 @@ case "$system" in
   RC_DGXSP)
     venv_stack
     ;;
-  RC_GENOA)
+  RC_GENOA|Camphor3)
+    if [[ "$system" == Camphor3 ]]; then venv_python=python3.12; fi
     # The CPU wheel: PyPI's x86 torch bundles CUDA libraries this node cannot use.
     venv_stack --index-url https://download.pytorch.org/whl/cpu
     ;;

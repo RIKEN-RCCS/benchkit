@@ -128,6 +128,7 @@ export PYTHONPATH="${PYTHONPATH//\/work\//$PWD/}"
 shift 2
 exec "$@"
 ''')
+    (tools / "python3.12").symlink_to("python3")
     for name in ("wget", "ssh", "singularity", "apptainer", "sbatch", "pjsub"):
         executable(tools / name, "exit 99\n")
     data = tmp_path / "input"
@@ -156,7 +157,8 @@ def build(work, env, system="RIKYU", cache=False):
 
 
 @pytest.mark.parametrize("system,nodes", [("RIKYU", 1), ("RIKYU", 2), ("RC_GH200", 1),
-                                        ("RC_GENOA", 1), ("RC_DGXSP", 1), ("Fugaku", 1)])
+                                        ("RC_GENOA", 1), ("RC_DGXSP", 1), ("Fugaku", 1),
+                                        ("Camphor3", 1)])
 def test_fresh_source_patch_and_offline_runtime(fixture, system, nodes):
     work, origin, sha, env = fixture
     old = work / "OmniLearned"
@@ -184,12 +186,19 @@ def test_fresh_source_patch_and_offline_runtime(fixture, system, nodes):
     for path in work.glob(".source-build.*"):
         shutil.rmtree(path)
     origin.rename(origin.with_name("unavailable"))
+    threads = "2"
+    if system == "Camphor3":
+        assert "pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0" in Path(env["TRACE"]).read_text()
+        threads = "64"
     result = command(["bash", str(ROOT / "scripts/run_benchmark.sh"), str(APP / "run.sh"),
-                      system, str(nodes), "1", "2"], cwd=work, env=env, check=False)
+                      system, str(nodes), "1", threads], cwd=work, env=env, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (old / "sentinel").read_text() == "old checkout is untouched"
     assert ".runtime." in Path(env["IMPORT_TRACE"]).read_text()
     assert "FOM:" in (work / "results/result").read_text()
+    if system == "Camphor3":
+        assert "Exp:top-medium-pretrain-b128" in (work / "results/result").read_text()
+        assert "iterations: 25" in (work / "omnilearned_bench.yaml").read_text()
     assert json.loads((work / "results/build_provenance.json").read_text()) == record
 
 

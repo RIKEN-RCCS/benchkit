@@ -80,6 +80,23 @@ For scale: DeepSpeedFugaku's Megatron-DeepSpeed ran the 30B configuration (as GP
 1536 x 2048 tokens in two 5-iteration runs from December 2023 (1 rank x 48 threads per node,
 TP 6 x PP 8 x DP 12).
 
+## Camphor3
+
+Use Python 3.12 and the PyTorch CPU wheel. The single-node run uses
+four Gloo ranks, tensor parallelism of four, 12 threads per rank and
+a micro-batch of four sequences for the 1B model in FP32.
+For a manual allocation, request `--rsc p=4:t=12:c=12:m=24G`
+(24 GB per rank).
+
+From the Benchkit root, build on the login node and run in the same
+workspace inside the allocation. The Camphor3 row is manual pending
+compute-node validation.
+
+```bash
+bash programs/fsdp-llm/build.sh Camphor3
+bash scripts/run_benchmark.sh programs/fsdp-llm/run.sh Camphor3 1 4 12
+```
+
 ## How each system runs
 
 **GPUs and Genoa.** `build.sh` makes a venv with torch 2.11.0 and transformers 4.57.6 (Genoa

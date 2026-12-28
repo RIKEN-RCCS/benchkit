@@ -31,6 +31,11 @@ case "$system" in
     fi
     variants=(fugaku_acle)
     ;;
+  Camphor3)
+    module unload PrgEnvIntel
+    module load ModulePath/gcc openmpi/4.0.5_gnu-8.5.0
+    variants=(simd_avx512)
+    ;;
   MiyabiC|AVX512) variants=(simd_avx512) ;;
   MiyabiG) variants=(openacc cuda); arch=hopper ;;
   RIKYU)

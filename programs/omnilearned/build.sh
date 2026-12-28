@@ -26,6 +26,12 @@ bk_source_adjustment private-dataset-index \
 cd - > /dev/null
 
 case "$system" in
+  Camphor3)
+    python3.12 -m venv "${ARTIFACT_DIR}/venv"
+    "${ARTIFACT_DIR}/venv/bin/pip" install --upgrade pip
+    "${ARTIFACT_DIR}/venv/bin/pip" install --index-url https://download.pytorch.org/whl/cpu "torch==2.11.0"
+    "${ARTIFACT_DIR}/venv/bin/pip" install -e "${SRC_DIR}"
+    ;;
   RIKYU|RC_GH200|RC_DGXSP|RC_GENOA)
     # On aarch64, PyPI torch is the CUDA wheel; one recipe serves all four.
     python3 -m venv "${ARTIFACT_DIR}/venv"
