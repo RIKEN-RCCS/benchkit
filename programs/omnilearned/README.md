@@ -122,6 +122,24 @@ modes. Repeated rows vary by up to ~5%. On the current image (`d7fb755`, below),
 and checked by `build.sh`, the normal-mode rows ran 16.6 and 60.4 events/s at 1 and 4 nodes on
 2026-11-05, with best losses 9.40150 and 9.56420.
 
+## Camphor3
+
+Use Python 3.12 and the PyTorch CPU wheel. The single-process run uses
+64 threads and the CPU recipe (batch 128, 25 iterations per epoch).
+For a manual allocation, request `--rsc p=1:t=64:c=64:m=110G`.
+Set `BK_OMNILEARNED_DATA` to the parent of the staged `top` directory
+containing `train/train_ttbar.h5` and `val/val_ttbar.h5`. See
+[data preparation](data/README.md) for the dataset layout.
+
+From the Benchkit root, build on the login node and run in the same
+workspace inside the allocation. The Camphor3 row is manual pending
+compute-node validation.
+
+```bash
+bash programs/omnilearned/build.sh Camphor3
+bash scripts/run_benchmark.sh programs/omnilearned/run.sh Camphor3 1 1 64
+```
+
 ## The Fugaku SIF
 
 `build.sh` downloads the default pytorch-fugaku SIF (commit `d7fb755`, built by

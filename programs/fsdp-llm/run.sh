@@ -22,6 +22,14 @@ case "${system}" in
   RIKYU) RUNS=("1b 1 16" "30b 4 64"); dtype=bf16 ;;
   RC_DGXSP) RUNS=("1b 1 16"); dtype=bf16 ;;
   # The 30B fits Genoa's 768 GB but takes an hour a row at 13 tokens/s (README, "Results").
+  Camphor3)
+    [[ "$nodes" == 1 && "$numproc_node" == 4 && "$nthreads" == 12 ]] || {
+      echo "Camphor3 requires one node, four ranks and 12 threads per rank" >&2
+      exit 1
+    }
+    RUNS=("1b 4 4"); dtype=fp32
+    export GLOO_SOCKET_IFNAME=lo
+    ;;
   RC_GENOA) RUNS=("1b 1 4"); dtype=fp32 ;;
   # 30B needs about 64 nodes of A64FX memory.
   Fugaku) if (( nodes >= 64 )); then RUNS=("30b 4 1"); else RUNS=("1b 4 4"); fi; dtype=fp32 ;;
@@ -47,7 +55,7 @@ train() {  # train <logfile> <llm_train.py arguments...>: launch on this system;
       PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True "${ARTIFACT_DIR}/venv/bin/python" -m torch.distributed.run --standalone \
         --nproc_per_node="${numproc_node}" "${ARTIFACT_DIR}/llm_train.py" "$@" --backend nccl > "${log}" 2>&1
       ;;
-    RC_GENOA)
+    RC_GENOA|Camphor3)
       "${ARTIFACT_DIR}/venv/bin/python" -m torch.distributed.run --standalone --nproc_per_node="${numproc_node}" \
         "${ARTIFACT_DIR}/llm_train.py" "$@" --backend gloo > "${log}" 2>&1
       ;;

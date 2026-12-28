@@ -74,6 +74,24 @@ case "$system" in
       experiments=(total_OpenACC total_CUCA)
     fi
     ;;
+  Camphor3)
+    if [[ "$nodes" != 1 || "$numproc_node" != 2 || "$nthreads" != 56 ]]; then
+      echo "Camphor3 requires one node, two MPI ranks and 56 threads per rank" >&2
+      exit 1
+    fi
+    module unload PrgEnvIntel
+    module load ModulePath/gcc openmpi/4.0.5_gnu-8.5.0
+    grid=1,1,1,2
+    # The x86 SIMD implementation requires Chiral for both propagators.
+    # Change only the restored copy and keep its results separately identifiable.
+    yaml=test_alt_Spectrum_Domainwall_5din_Hadron2ptFunction.yaml
+    [[ $(grep -c '^  gamma_matrix_type *: Dirac$' "$yaml") == 2 ]] || exit 1
+    sed -i '/^  gamma_matrix_type *: Dirac$/s/: Dirac$/: Chiral/' "$yaml"
+    [[ $(grep -c '^  gamma_matrix_type .*: Chiral$' "$yaml") == 2 ]] || exit 1
+    experiments=(total_chiral)
+    export OMP_PLACES=cores OMP_PROC_BIND=close
+    launcher=(mpiexec -np 2 --map-by ppr:1:socket:PE=56 --bind-to core)
+    ;;
   MiyabiC) grid=1,1,1,2; input_threads=56; launcher=(mpiexec -np 2) ;;
   AVX512) input_threads=8 ;;
   *) echo "Unknown Running system: $system" >&2; exit 1 ;;

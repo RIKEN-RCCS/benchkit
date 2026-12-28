@@ -19,6 +19,8 @@ def lqcd_runtime_fixture(root, repo):
     run = package / "payload/run"
     run.mkdir(parents=True)
     (run / "main_template.yaml").write_text("xxx_lattice_size_xxx\n")
+    gamma = run / "test_alt_Spectrum_Domainwall_5din_Hadron2ptFunction.yaml"
+    gamma.write_text("  gamma_matrix_type       : Dirac\n" * 2)
     for name in ("bridge.elf", "bridge_openacc.elf", "bridge_cuda.elf"):
         (run / name).write_text("#!/bin/sh\nexit 0\n")
         (run / name).chmod(0o755)
@@ -1180,6 +1182,46 @@ exit "$FIRST_EXIT"''',
         runtime, = set(self.root.glob(".runtime.*")) - previous
         self.lqcd_work = runtime / "payload/run"
         return (self.root / "results/result").read_text()
+
+    def test_fsdp_llm_camphor3_launch_and_result(self):
+        (self.root / "scripts").symlink_to(self.repo / "scripts", target_is_directory=True)
+        launcher = self.root / "artifacts/venv/bin/python"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_text("""#!/bin/bash
+set -eu
+test "$OMP_NUM_THREADS" = 12
+test "$GLOO_SOCKET_IFNAME" = lo
+echo "$*" > launch
+echo '{"event":"step","loss":12.0}'
+echo '{"event":"fom","tokens_per_s":42}'
+""")
+        launcher.chmod(0o700)
+        command = "bash $TEST_REPO/programs/fsdp-llm/run.sh Camphor3"
+        self.assertNotEqual(self.run_shell(command + " 1 1 12").returncode, 0)
+        self.assertFalse((self.root / "launch").exists())
+        self.assert_ok(self.run_shell(command + " 1 4 12"))
+        args = (self.root / "launch").read_text()
+        self.assertIn("torch.distributed.run --standalone --nproc_per_node=4", args)
+        self.assertIn("--model 1b --tp 4 --micro-batch 4 --dtype fp32", args)
+        self.assertIn("--steps 5 --warmup 2 --backend gloo", args)
+        self.assertIn("Exp:llama-1b-seq2048-tp4-fp32", (self.root / "results/result").read_text())
+
+    def test_lqcd_camphor3_uses_chiral_only_in_the_run_copy(self):
+        self.prepare_lqcd_validation()
+        (self.root / "first.log").write_text(self.lqcd_log())
+        command = "bash scripts/run_benchmark.sh programs/LQCD_dw_solver/run.sh Camphor3"
+        self.assertNotEqual(self.run_shell(command + " 1 2 1").returncode, 0)
+        self.assertFalse((self.root / "launches").exists())
+        previous = set(self.root.glob(".runtime.*"))
+        self.assert_ok(self.run_shell(command + " 1 2 56"))
+        self.assertIn("-np 2 --map-by ppr:1:socket:PE=56 --bind-to core",
+                      (self.root / "launcher-args").read_text())
+        self.assertIn("Exp:total_chiral", (self.root / "results/result").read_text())
+        name = "test_alt_Spectrum_Domainwall_5din_Hadron2ptFunction.yaml"
+        stored = self.root / "artifacts/runtime/payload/run" / name
+        self.assertEqual(stored.read_text().count(": Dirac"), 2)
+        runtime, = set(self.root.glob(".runtime.*")) - previous
+        self.assertEqual((runtime / "payload/run" / name).read_text().count(": Chiral"), 2)
 
     def test_lqcd_validation_conditions_control_exit_and_fom(self):
         work = self.prepare_lqcd_validation()

@@ -42,3 +42,25 @@ remain app-owned; runtime verification and execution/provenance recording remain
 in the common layer. A failed check stops before that variant emits a FOM and
 before any later variant starts. A successful earlier variant remains recorded.
 Existing experiment names and site-specific OpenMP settings are preserved.
+
+## Camphor3
+
+Load the site environment with `PrgEnvIntel/2023` before building and running.
+Both scripts switch to GCC and Open MPI 4.0.5 for the AVX-512 solver.
+The run binds one rank per socket with 56 OpenMP threads, using a
+`1,1,1,2` grid. The SIMD kernel requires the Chiral basis. The run
+checks and converts both Dirac entries in the restored YAML and reports
+`total_chiral` separately. The archived input retains the original entries.
+
+For the revision checked above, set
+`LQCD_DW_SOLVER_SOURCE_COMMIT=01c803d7c0984f5a4a621acfab407d18eb4d488d`
+in the build environment.
+
+From the Benchkit root, build on the login node and run in the same
+workspace inside the allocation. The Camphor3 row is manual pending
+compute-node validation.
+
+```bash
+bash programs/LQCD_dw_solver/build.sh Camphor3
+bash scripts/run_benchmark.sh programs/LQCD_dw_solver/run.sh Camphor3 1 2 56
+```
