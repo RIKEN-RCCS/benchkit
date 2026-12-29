@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 from collections.abc import Iterable
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -339,6 +340,16 @@ def _scheduled_attempt_blocks(row, *, include_submitted=False):
     except (TypeError, ValueError, KeyError):
         return True
     return scheduled_submission_status(result) != 'submit_failed'
+
+
+class TriggerLockError(RuntimeError):
+    """Value-free failure before the runner can evaluate or submit anything."""
+
+    def __init__(self, stage, reason, elapsed_ms):
+        super().__init__("Trigger runner lock acquisition failed")
+        self.stage = stage
+        self.reason = reason
+        self.elapsed_ms = elapsed_ms
 
 
 class ExecutionProfileStore:
@@ -1266,34 +1277,42 @@ class ExecutionProfileStore:
         ttl_seconds: int = 300,
         now: str | None = None,
     ) -> bool:
-        self.migrate()
-        current = now or _utc_now_iso()
-        locked_until = (
-            datetime.fromisoformat(current.replace("Z", "+00:00"))
-            + timedelta(seconds=ttl_seconds)
-        ).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-        with self.connect() as conn:
-            row = conn.execute(
-                """
-                SELECT owner, locked_until
-                FROM trigger_runner_lock
-                WHERE name = ?
-                """,
-                (name,),
-            ).fetchone()
-            if row and row["locked_until"] > current:
-                return False
-            conn.execute(
-                """
-                INSERT INTO trigger_runner_lock(name, owner, locked_until, updated_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(name) DO UPDATE SET
-                    owner=excluded.owner,
-                    locked_until=excluded.locked_until,
-                    updated_at=excluded.updated_at
-                """,
-                (name, owner, locked_until, current),
-            )
+        from .encrypted_sqlite import EncryptedDatabaseError, storage_reason
+
+        started = time.monotonic_ns()
+        stage = "schema"
+        try:
+            self.migrate()
+            current = now or _utc_now_iso()
+            locked_until = (
+                datetime.fromisoformat(current.replace("Z", "+00:00"))
+                + timedelta(seconds=ttl_seconds)
+            ).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            stage = "connect"
+            with self.connect() as conn:
+                stage = "read"
+                row = conn.execute(
+                    "SELECT owner, locked_until FROM trigger_runner_lock WHERE name = ?",
+                    (name,),
+                ).fetchone()
+                if row and row["locked_until"] > current:
+                    return False
+                stage = "write"
+                conn.execute(
+                    """
+                    INSERT INTO trigger_runner_lock(name, owner, locked_until, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(name) DO UPDATE SET
+                        owner=excluded.owner,
+                        locked_until=excluded.locked_until,
+                        updated_at=excluded.updated_at
+                    """,
+                    (name, owner, locked_until, current),
+                )
+                stage = "commit"
+        except (EncryptedDatabaseError, sqlite3.Error, OSError) as error:
+            elapsed_ms = (time.monotonic_ns() - started) // 1_000_000
+            raise TriggerLockError(stage, storage_reason(error), elapsed_ms) from None
         return True
 
     def release_trigger_runner_lock(

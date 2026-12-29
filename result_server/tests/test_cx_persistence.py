@@ -1,6 +1,7 @@
 """Offline SQLCipher acceptance using generated data only."""
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime
 import io
@@ -10,6 +11,7 @@ import tarfile
 import os
 import sys
 import sqlite3
+from threading import Event
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -939,6 +941,98 @@ def test_metadata_first_backup_keeps_old_references_during_replacement(storage, 
     recovered = CxPersistence.open_existing(target, storage.storage.key_file)
     assert recovered.read('artifacts', 'a.tgz') == b'old'
     assert storage.read('artifacts', 'a.tgz') == b'new'
+
+
+@pytest.mark.parametrize("journal", ["delete", "wal"])
+def test_trigger_during_capture_source_check(storage, monkeypatch, capsys, journal):
+    from trigger_runner import main
+
+    monkeypatch.setenv("RESULT_SERVER_PERSISTENCE_DB", str(storage.path))
+    monkeypatch.setenv("RESULT_SERVER_PERSISTENCE_KEY", str(storage.storage.key_file))
+    with storage.storage.connect() as conn:
+        assert conn.execute("PRAGMA journal_mode=" + journal).fetchone()[0] == journal
+        assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+
+    entered, release = Event(), Event()
+    require_owner = storage.blobs.require_owner
+
+    def hold_source_reader(instance_id):
+        # The real source check has already read cx_state inside its transaction.
+        entered.set()
+        assert release.wait(15)
+        return require_owner(instance_id)
+
+    monkeypatch.setattr(storage.blobs, "require_owner", hold_source_reader)
+
+    def capture():
+        copy = storage.backup(storage.path.with_name("copy.db"))
+        copy.check()
+        storage.check()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        task = pool.submit(capture)
+        try:
+            assert entered.wait(10)
+            status = main(["--db", str(storage.path), "--dry-run"])
+        finally:
+            release.set()
+        task.result()
+
+    stdout, stderr = capsys.readouterr()
+    assert str(storage.path) not in stderr and str(storage.storage.key_file) not in stderr
+    events = [json.loads(line) for line in stderr.splitlines()]
+    phases = [e for e in events if e["event"] == "cx_backup"]
+    assert [(e["phase"], e["state"]) for e in phases] == [
+        (phase, state) for phase in ("metadata_copy", "artifact_copy", "source_check")
+        for state in ("start", "end")
+    ]
+    assert all(e["ok"] and e["elapsed_ms"] >= 0 for e in phases[1::2])
+    assert [e["monotonic_ns"] for e in phases] == sorted(e["monotonic_ns"] for e in phases)
+    if journal == "delete":
+        assert status == 1 and stdout == ""
+        failure = events[-2]
+        assert failure == dict(event="trigger_lock_failed", stage="commit", reason="SQLITE_BUSY",
+                               elapsed_ms=failure["elapsed_ms"])
+        assert failure["elapsed_ms"] >= 4900
+        assert len(events) == 7
+    else:
+        assert status == 0 and json.loads(stdout) == []
+        assert events == phases
+    with storage.storage.connect(readonly=True) as conn:
+        assert not conn.execute("SELECT 1 FROM trigger_runner_lock WHERE locked_until > updated_at").fetchone()
+
+
+def test_capture_failure_marks_end_without_exception_text(storage, monkeypatch, capsys):
+    def fail(destination):
+        raise OSError("synthetic-secret")
+
+    monkeypatch.setattr(storage.storage, "backup", fail)
+    with pytest.raises(OSError):
+        storage.backup(storage.path.with_name("copy.db"))
+    output = capsys.readouterr().err
+    assert "synthetic-secret" not in output and str(storage.path) not in output
+    start, end = map(json.loads, output.splitlines())
+    assert start["phase"] == end["phase"] == "metadata_copy"
+    assert start["state"] == "start" and end["state"] == "end" and end["ok"] is False
+
+
+def test_trigger_write_conflict_is_distinct_from_commit(storage, monkeypatch, capsys):
+    from trigger_runner import main
+
+    monkeypatch.setenv("RESULT_SERVER_PERSISTENCE_DB", str(storage.path))
+    monkeypatch.setenv("RESULT_SERVER_PERSISTENCE_KEY", str(storage.storage.key_file))
+    with storage.storage.connect() as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        assert main(["--db", str(storage.path), "--dry-run"]) == 1
+        writer.rollback()
+    stdout, stderr = capsys.readouterr()
+    assert stdout == ""
+    event = json.loads(stderr)
+    assert event == dict(event="trigger_lock_failed", stage="write", reason="SQLITE_BUSY",
+                         elapsed_ms=event["elapsed_ms"])
+    assert event["elapsed_ms"] >= 4900
+    with storage.storage.connect(readonly=True) as conn:
+        assert not conn.execute("SELECT 1 FROM trigger_runner_lock").fetchone()
 
 
 def test_wrong_artifact_pair_is_rejected_even_with_the_same_key(storage):

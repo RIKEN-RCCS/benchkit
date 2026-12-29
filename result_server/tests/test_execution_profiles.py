@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import tempfile
 import urllib.parse
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -570,6 +571,42 @@ def test_execution_profile_store_records_trigger_observations_and_runs(tmp_path)
     assert runs[0]["id"] == run_id
     assert runs[0]["status"] == "would_submit"
     assert runs[0]["payload_json"]["payload"]["variables"]["BK_TRIGGER_ID"] == "source-system-demoapp-watch"
+
+
+def test_trigger_lock_diagnostics_do_not_expose_driver_text(tmp_path, monkeypatch, capsys):
+    from trigger_runner import main
+    from utils.encrypted_sqlite import EncryptedDatabaseError
+
+    monkeypatch.setattr(ExecutionProfileStore, "migrate", lambda self: None)
+
+    @contextmanager
+    def fail_connect(self):
+        raise EncryptedDatabaseError("synthetic-secret", reason=str(tmp_path))
+        yield
+
+    monkeypatch.setattr(ExecutionProfileStore, "connect", fail_connect)
+    assert main(["--db", str(tmp_path / "profile.db"), "--dry-run"]) == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    event = json.loads(output.err)
+    assert event == dict(event="trigger_lock_failed", stage="connect", reason="STORAGE_ERROR",
+                         elapsed_ms=event["elapsed_ms"])
+
+    class Reader:
+        def execute(self, *args):
+            error = sqlite3.OperationalError("synthetic-secret")
+            error.sqlite_errorcode = sqlite3.SQLITE_LOCKED | (1 << 8)
+            raise error
+
+    @contextmanager
+    def connect(self):
+        yield Reader()
+
+    monkeypatch.setattr(ExecutionProfileStore, "connect", connect)
+    assert main(["--db", str(tmp_path / "profile.db"), "--dry-run"]) == 1
+    event = json.loads(capsys.readouterr().err)
+    assert event == dict(event="trigger_lock_failed", stage="read", reason="SQLITE_LOCKED",
+                         elapsed_ms=event["elapsed_ms"])
 
 
 def test_execution_profile_store_acquires_and_releases_trigger_runner_lock(tmp_path):
