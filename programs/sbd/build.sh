@@ -49,8 +49,12 @@ case "${system}" in
       -DSBD_REORDER_INDEX_ARRAY=ON
     cmake --build "$BUILD_DIR" --target tpb_diag --parallel 4
     ;;
-  Grand_C|Flow2_Type1)
-    if [[ "$system" == Grand_C ]]; then
+  GenkaiA|Grand_C|Flow2_Type1)
+    if [[ "$system" == GenkaiA ]]; then
+      source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+      genkai_intel
+      BUILD_DIR="build-genkai-cpu"
+    elif [[ "$system" == Grand_C ]]; then
       source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
       grand_load_modules intel/2023.2.0 impi/2021.10.0
       BUILD_DIR="build-grand-cpu"

@@ -31,9 +31,14 @@ case "$system" in
         cp ../exe/$BIN ../../${artdir}/
         cp config.f90 main.f90 ../../artifacts/mhd_cpu_input/
         ;;
-    Flow2_Type1)
-        module purge
-        module load oneapi/2026.1.0 impi/2021.18
+    GenkaiA|Flow2_Type1)
+        if [[ $system == GenkaiA ]]; then
+            source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+            genkai_intel
+        else
+            module purge
+            module load oneapi/2026.1.0 impi/2021.18
+        fi
         cd src_f90_omp_host
         make -j4 fc=mpiifx
         cp ../exe/"$BIN" ../../"${artdir}"

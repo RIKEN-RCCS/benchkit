@@ -15,7 +15,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p results
 
 # The CPU and OpenACC inputs use 4x12x2 and 1x1x1 MPI tiles, respectively.
-if [[ "$system" = Flow2_Type1 || "$system" = Grand_G ]]; then
+if [[ "$system" = GenkaiA || "$system" = Flow2_Type1 || "$system" = Grand_G ]]; then
     source "${ROOT}/scripts/bk_functions.sh"
     if [[ "$system" == Grand_G ]]; then
         source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
@@ -23,8 +23,13 @@ if [[ "$system" = Flow2_Type1 || "$system" = Grand_G ]]; then
         ranks=1
         input_dir=mhd_gpu_input
     else
-        module purge
-        module load oneapi/2026.1.0 impi/2021.18
+        if [[ $system == GenkaiA ]]; then
+            source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+            genkai_intel
+        else
+            module purge
+            module load oneapi/2026.1.0 impi/2021.18
+        fi
         ranks=96
         input_dir=mhd_cpu_input
     fi

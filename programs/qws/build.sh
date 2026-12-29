@@ -70,7 +70,12 @@ case "$system" in
     MiyabiC)
 	make -j 8 fugaku_benchmark= omp=1  compiler=intel arch=skylake rdma= mpi=1 powerapi=
         ;;
-    GenkaiA|GenkaiB|GenkaiC)
+    GenkaiA)
+        source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+        genkai_intel
+        make -j8 fugaku_benchmark= omp=1 compiler=intel arch=skylake rdma= mpi=1 powerapi=
+        ;;
+    GenkaiB|GenkaiC)
 	module load intel/2023.2 mvapich/3.0-intel2023.2
 	make -j 8 fugaku_benchmark= omp=1 compiler=intel arch=skylake rdma= mpi=1 powerapi= CC=mpicc CXX=mpicxx
 	;;

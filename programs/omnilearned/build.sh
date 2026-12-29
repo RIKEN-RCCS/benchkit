@@ -26,6 +26,12 @@ bk_source_adjustment private-dataset-index \
 cd - > /dev/null
 
 case "$system" in
+  GenkaiB)
+    source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+    genkai_runtime
+    "$GENKAI_VENV/bin/python" -m pip check
+    "$GENKAI_VENV/bin/python" -m pip list --format=freeze --disable-pip-version-check > "$ARTIFACT_DIR/genkai-packages.txt"
+    ;;
   Grand_G)
     source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
     grand_install_python omnilearned -r "$APP_DIR/fugaku-requirements.txt"
@@ -97,9 +103,9 @@ esac
 
 cp "${APP_DIR}"/top_medium_pretrain*.yaml "${ARTIFACT_DIR}/"
 cd "$SRC_DIR"
-# The shared Grand environment and the Fugaku image run directly from the
+# The shared GPU environments and the Fugaku image run directly from the
 # packaged source. Hatch does not generate _version.py in these builds.
-if [[ "$system" == Grand_G || "$system" == Fugaku ]]; then
+if [[ "$system" == GenkaiB || "$system" == Grand_G || "$system" == Fugaku ]]; then
   if ! grep -q 'version = ' src/omnilearned/_version.py 2>/dev/null; then
     echo 'version = "0.0.0-benchkit"' > src/omnilearned/_version.py
   fi

@@ -34,6 +34,16 @@ case "$system" in
     version="--version"
     archopt="MARCH=armv8.2-a+sve"
     ;;
+    GenkaiA)
+        if [[ ${BK_GENKAI_PRELOADED:-0} != 1 ]]; then
+            module purge
+            module load gcc-toolset/13
+        fi
+        comp=gfortran
+        dir="normal_${comp}_omp_dir"
+        version="--version"
+        archopt="MARCH=sapphirerapids"
+        ;;
     Grand_C|Flow2_Type1)
         if [[ "$system" == Grand_C ]]; then
             source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"

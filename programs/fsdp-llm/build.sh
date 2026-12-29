@@ -21,6 +21,12 @@ venv_stack() {  # venv_stack <torch index args...>: a venv with the stack in art
 }
 
 case "$system" in
+  GenkaiB)
+    source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+    genkai_runtime
+    "$GENKAI_VENV/bin/python" -m pip check
+    "$GENKAI_VENV/bin/python" -m pip list --format=freeze --disable-pip-version-check > "$ARTIFACT_DIR/genkai-packages.txt"
+    ;;
   Grand_G)
     source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
     grand_install_python fsdp-llm numpy "transformers==4.57.6"

@@ -349,8 +349,13 @@ case "$system" in
         make_args=(-j4)
         version="--version"
         ;;
-    Camphor3)
-        module switch PrgEnvIntel PrgEnvIntel/2023
+    GenkaiA|Camphor3)
+        if [[ $system == GenkaiA ]]; then
+            source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+            genkai_intel
+        else
+            module switch PrgEnvIntel PrgEnvIntel/2023
+        fi
         FC=mpiifort
         CC=mpiicc
         F77=mpiifort

@@ -30,6 +30,14 @@ case "$system" in
         module purge
         export OMP_PLACES=cores OMP_PROC_BIND=close
         ;;
+    GenkaiA)
+        [[ $nodes == 1 && $numproc_node == 1 ]] || exit 1
+        if [[ ${BK_GENKAI_PRELOADED:-0} != 1 ]]; then
+            module purge
+            module load gcc-toolset/13
+        fi
+        export OMP_PLACES=cores OMP_PROC_BIND=close
+        ;;
     Grand_C|Flow2_Type1)
         [[ "$nodes" = 1 && "$numproc_node" = 1 ]] || { echo "Kernels require one node and one process" >&2; exit 1; }
         if [[ "$system" == Grand_C ]]; then
