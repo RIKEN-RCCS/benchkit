@@ -19,6 +19,12 @@ export OMP_NUM_THREADS="${nthreads}" NNODES="${nodes}" TOKENIZERS_PARALLELISM=fa
 # wherever it fits, the 30B wherever it fits. tp is the tensor-parallel size (1: FSDP2 only); the micro-batch
 # is sequences per tensor-parallel group per step, the largest that fits or near it.
 case "${system}" in
+  GenkaiB)
+    source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+    genkai_runtime
+    genkai_gpu "$nodes" "$numproc_node"
+    RUNS=("1b 1 4"); dtype=bf16
+    ;;
   Grand_G)
     [[ "$nodes" == 1 && "$numproc_node" == 1 ]] || { echo "Grand_G requires one GPU on one node" >&2; exit 1; }
     source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
@@ -45,6 +51,10 @@ esac
 train() {  # train <logfile> <llm_train.py arguments...>: launch on this system; returns its exit code
   local log="$1"; shift
   case "${system}" in
+    GenkaiB)
+      "$GENKAI_VENV/bin/python" -m torch.distributed.run --standalone --nproc_per_node="$numproc_node" \
+        "$ARTIFACT_DIR/llm_train.py" "$@" --backend nccl > "$log" 2>&1
+      ;;
     Grand_G)
       "$GRAND_VENV/bin/python" -m torch.distributed.run --standalone --nproc_per_node=1 \
         "${ARTIFACT_DIR}/llm_train.py" "$@" --backend nccl > "$log" 2>&1

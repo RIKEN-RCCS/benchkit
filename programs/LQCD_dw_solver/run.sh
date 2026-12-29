@@ -97,6 +97,13 @@ case "$system" in
     launcher=(mpiexec -np 2 --map-by ppr:1:socket:PE=56 --bind-to core)
     ;;
   MiyabiC) grid=1,1,1,2; input_threads=56; launcher=(mpiexec -np 2) ;;
+  GenkaiA)
+    [[ $nodes == 1 && $numproc_node == 1 ]] || exit 1
+    source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+    genkai_intel
+    # The AVX-512 solver accepts only the Chiral representation.
+    sed -i '/^ *gamma_matrix_type *:/s/Dirac/Chiral/' test_alt*.yaml
+    ;;
   AVX512) input_threads=8 ;;
   *) echo "Unknown Running system: $system" >&2; exit 1 ;;
 esac

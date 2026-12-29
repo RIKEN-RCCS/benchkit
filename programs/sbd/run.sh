@@ -19,9 +19,12 @@ mkdir -p "${RESULTS_DIR}"
 : > "${RESULTS_DIR}/result"
 
 case "${system}" in
-  Grand_C|Camphor3|Flow2_Type1|Flow2_Type2)
+  GenkaiA|Grand_C|Camphor3|Flow2_Type1|Flow2_Type2)
     [[ "$nodes" = 1 && "$n_ranks" = 4 ]] || { echo "$system H2O validation requires four ranks on one node" >&2; exit 1; }
-    if [[ "$system" == Grand_C ]]; then
+    if [[ "$system" == GenkaiA ]]; then
+      source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+      genkai_intel
+    elif [[ "$system" == Grand_C ]]; then
       source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
       grand_load_modules intel/2023.2.0 impi/2021.10.0
       export I_MPI_PIN_DOMAIN=omp OMP_PLACES=cores OMP_PROC_BIND=close
@@ -154,7 +157,7 @@ diag_args=(
 if [[ "${system}" == "Camphor3" ]]; then
   export MKL_NUM_THREADS=1 OMP_PLACES=cores OMP_PROC_BIND=close
   bk_run --log diag.log -- srun -n "$n_ranks" --ntasks-per-node="$numproc_node" --cpus-per-task="$nthreads" ./diag "${diag_args[@]}"
-elif [[ "${system}" == "Flow2_Type1" || "${system}" == Grand_C ]]; then
+elif [[ "$system" == GenkaiA || "${system}" == "Flow2_Type1" || "${system}" == Grand_C ]]; then
   export MKL_NUM_THREADS=1
   bk_run --log diag.log -- mpirun -np "${n_ranks}" ./diag "${diag_args[@]}"
 elif [[ "${system}" == "Flow2_Type2" ]]; then

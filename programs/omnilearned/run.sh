@@ -26,6 +26,15 @@ export PYTHONPATH="${BK_RUNTIME_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}"
 # the configured path, so DATA must be that path's parent, not
 # <dataset>/<split> itself.
 case "${system}" in
+  GenkaiB)
+    source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+    genkai_runtime
+    genkai_gpu "$nodes" "$numproc_node"
+    VENV=$GENKAI_VENV
+    # Avoid inaccessible login PATH entries during the PyTorch nvcc probe.
+    export PATH="$VENV/bin:/usr/bin:/bin"
+    DATA="${BK_OMNILEARNED_DATA:-$GENKAI_ROOT/data}"
+    ;;
   Grand_G)
     [[ "$nodes" == 1 && "$numproc_node" == 1 ]] || { echo "Grand_G requires one GPU on one node" >&2; exit 1; }
     source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
@@ -65,7 +74,7 @@ export OMNILEARNED_INDEX_ROOT="$index_root"
 # 25 iterations (18 s/step); Fugaku runs b8 per rank, one rank per CMG.
 CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain.yaml"
 case "${system}" in
-  Grand_G|RC_DGXSP) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_b64.yaml" ;;
+  GenkaiB|Grand_G|RC_DGXSP) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_b64.yaml" ;;
   RC_GENOA|Camphor3) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_cpu.yaml" ;;
   Fugaku) CONFIG_TEMPLATE="${ARTIFACT_DIR}/top_medium_pretrain_fugaku.yaml" ;;
 esac
@@ -97,7 +106,7 @@ touch .run_marker
 
 status=0
 case "${system}" in
-  Grand_G|RIKYU|RC_GH200|RC_DGXSP|RC_GENOA|Camphor3)
+  GenkaiB|Grand_G|RIKYU|RC_GH200|RC_DGXSP|RC_GENOA|Camphor3)
     # torchrun replaces the repo's srun-based shell/run.sh: ddp_setup() reads
     # only RANK/LOCAL_RANK/WORLD_SIZE. Multi-node is one agent per node; the
     # inner srun pins --ntasks to the node count, or a 4-tasks-per-node

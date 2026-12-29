@@ -47,7 +47,12 @@ else
             echo "Input directory is not a Git checkout: $REPO_DIR" >&2
             exit 1
         fi
-        git clone --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
+        if [[ $system == GenkaiA ]]; then
+            git clone --filter=blob:none --sparse --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
+            git -C "$REPO_DIR" sparse-checkout set inputs/apoa1 "$dir_path"
+        else
+            git clone --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
+        fi
     fi
     if [[ -n "$INPUT_COMMIT" ]]; then
         [[ "$INPUT_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid GENESIS input commit" >&2; exit 1; }
@@ -214,9 +219,12 @@ case "$system" in
     bk_run --log "$output" -- mpirun -n "$numproc" --bind-to core --map-by "ppr:${numproc_node}:node:PE=${nthreads}" ./"$binary" "$input.sub"
     bash "$SCRIPT_DIR/programs/genesis/validate_cpu_run.sh" "$output" "$input.sub"
     ;;
-  Grand_C|Flow2_Type1)
+  GenkaiA|Grand_C|Flow2_Type1)
     [[ "$nodes" = 1 && "$numproc" = 8 ]] || { echo "GENESIS p8 requires eight MPI ranks on one node" >&2; exit 1; }
-    if [[ "$system" == Grand_C ]]; then
+    if [[ "$system" == GenkaiA ]]; then
+        source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+        genkai_intel
+    elif [[ "$system" == Grand_C ]]; then
         source "$BK_BENCHKIT_ROOT/scripts/site/grand.sh"
         grand_load_modules intel/2025.3.0 impi/2021.17
     else

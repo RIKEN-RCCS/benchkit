@@ -133,7 +133,14 @@ case "$system" in
         bk_run --log CASE0 --parameter-input --launcher mpirun -n 1 -- ./main "${qws_case0_args[@]}"
         print_results CASE0 CASE0 1 >> ../results/result
         ;;
-    GenkaiA|GenkaiB|GenkaiC)
+    GenkaiA)
+        [[ $nodes == 1 && $numproc_node == 1 ]] || exit 1
+        source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+        genkai_intel
+        bk_run --log CASE0 --parameter-input --launcher mpirun -n 1 -- ./main "${qws_case0_args[@]}"
+        print_results CASE0 CASE0 1 >> ../results/result
+        ;;
+    GenkaiB|GenkaiC)
         qws_numproc=$((nodes * numproc_node))
         module load intel/2023.2 mvapich/3.0-intel2023.2
         bk_run --log CASE0 --parameter-input --launcher mpirun -n ${qws_numproc} -- ./main "${qws_case0_args[@]}"

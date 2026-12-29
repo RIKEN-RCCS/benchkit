@@ -31,6 +31,11 @@ case "$system" in
     fi
     variants=(fugaku_acle)
     ;;
+  GenkaiA)
+    source "$BK_BENCHKIT_ROOT/scripts/site/genkai/environment.sh"
+    genkai_intel
+    variants=(simd_avx512)
+    ;;
   Camphor3)
     module unload PrgEnvIntel
     module load ModulePath/gcc openmpi/4.0.5_gnu-8.5.0
@@ -60,8 +65,10 @@ compile_variant() {
     make clean || return $?
     rm -rf build || return $?
   fi
-  make -j "$jobs" lib || return $?
-  (cd benchmark/domainwall && make -j "$jobs")
+  local -a overrides=()
+  if [[ $system == GenkaiA ]]; then overrides=(CXX=mpicxx); fi
+  make -j "$jobs" "${overrides[@]}" lib || return $?
+  (cd benchmark/domainwall && make -j "$jobs" "${overrides[@]}")
 }
 
 for variant in "${variants[@]}"; do
