@@ -20,6 +20,32 @@ class EncryptedDatabaseError(RuntimeError):
             self.reason = reason
 
 
+_SQLITE_REASONS = {
+    1: "SQLITE_ERROR", 5: "SQLITE_BUSY", 6: "SQLITE_LOCKED", 8: "SQLITE_READONLY",
+    10: "SQLITE_IOERR", 11: "SQLITE_CORRUPT", 13: "SQLITE_FULL", 14: "SQLITE_CANTOPEN",
+    19: "SQLITE_CONSTRAINT", 26: "SQLITE_NOTADB",
+}
+
+
+def sqlite_reason(error):
+    """Use primary result codes only; never log driver messages or arbitrary names."""
+    code = getattr(error, "sqlite_errorcode", None)
+    if type(code) is not int:
+        return "SQLITE_UNKNOWN"
+    return _SQLITE_REASONS.get(code & 0xff, "SQLITE_OTHER")
+
+
+def storage_reason(error):
+    if isinstance(error, OSError):
+        return "OS_ERROR"
+    if isinstance(error, EncryptedDatabaseError):
+        reason = getattr(error, "reason", None)
+        if reason in _SQLITE_REASONS.values() or reason in ("SQLITE_OTHER", "SQLITE_UNKNOWN", "OS_ERROR"):
+            return reason
+        return "STORAGE_ERROR"
+    return sqlite_reason(error)
+
+
 class SidecarValidationError(EncryptedDatabaseError):
     """Only the file kind and a controlled reason are suitable for diagnostics."""
     def __init__(self, kind, reason):
@@ -216,8 +242,8 @@ class EncryptedSQLite:
             if readonly:
                 conn.execute("PRAGMA query_only = ON")
             yield conn
-        except (OSError, db.Error):
-            raise EncryptedDatabaseError("Encrypted database operation failed") from None
+        except (OSError, db.Error) as error:
+            raise EncryptedDatabaseError("Encrypted database operation failed", reason=storage_reason(error)) from None
         finally:
             key = b""
             if conn is not None:

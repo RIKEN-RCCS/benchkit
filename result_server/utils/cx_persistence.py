@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path, PurePosixPath
+import sys
 import time
 import tarfile
 import uuid
@@ -20,6 +21,22 @@ from .cx_artifact_store import CxArtifactStore, ChunkWriter
 SCHEMA_VERSION = 1
 CHUNK_SIZE = 1024 * 1024
 LEGACY_FILES_ROLE = 'legacy_files'
+
+
+@contextmanager
+def _backup_phase(phase):
+    started = time.monotonic_ns()
+    print(json.dumps(dict(event="cx_backup", phase=phase, state="start", monotonic_ns=started)),
+          file=sys.stderr, flush=True)
+    ok = False
+    try:
+        yield
+        ok = True
+    finally:
+        ended = time.monotonic_ns()
+        print(json.dumps(dict(event="cx_backup", phase=phase, state="end", ok=ok,
+                              monotonic_ns=ended, elapsed_ms=(ended - started) // 1_000_000)),
+              file=sys.stderr, flush=True)
 
 
 def catalog_for(path, directory, **kwargs):
@@ -51,6 +68,7 @@ class CxPersistence(ResultCatalog):
     LEGACY_FILES_ROLE = LEGACY_FILES_ROLE
 
     def __init__(self, path, key_file, *, roots, artifact_path=None):
+        self._backup_source = False
         self.storage = EncryptedSQLite(path, key_file)
         self.path = self.storage.path
         self.blobs = CxArtifactStore(artifact_path or self.path.with_name(self.path.name + '.artifacts'), key_file)
@@ -413,6 +431,12 @@ class CxPersistence(ResultCatalog):
             return conn.execute("DELETE FROM cx_values WHERE namespace=? AND key=?", (namespace, key)).rowcount > 0
 
     def check(self):
+        # Capture checks the original again after freezing and checking the copy.
+        # Only the instance that supplied the backup can report a source check.
+        with _backup_phase("source_check") if self._backup_source else nullcontext():
+            self._check()
+
+    def _check(self):
         self.storage.check()
         self.blobs.storage.check()
         with self._connect(readonly=True) as conn:
@@ -497,10 +521,13 @@ class CxPersistence(ResultCatalog):
         artifact_target = Path(destination).with_name(Path(destination).name + '.artifacts')
         if Path(destination).exists() or artifact_target.exists():
             raise FileExistsError('Backup requires two new destination files')
-        self.storage.backup(destination)
-        self.blobs.storage.backup(artifact_target)
+        with _backup_phase("metadata_copy"):
+            self.storage.backup(destination)
+        with _backup_phase("artifact_copy"):
+            self.blobs.storage.backup(artifact_target)
         recovered = CxPersistence(destination, self.storage.key_file, roots=self.roots)
         recovered.check()
+        self._backup_source = True
         return recovered
 
     def rebuild_estimate_list(self):

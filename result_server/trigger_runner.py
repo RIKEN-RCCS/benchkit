@@ -17,7 +17,7 @@ try:
     from utils.budget_profile_binding import build_bound_profile_plan, build_profile_execution_plan, has_budget_binding, require_budget_pipeline_capability
     from utils.budget_registry import RegistryError
     from utils.encrypted_sqlite import EncryptedDatabaseError
-    from utils.execution_profiles import ExecutionProfileStore
+    from utils.execution_profiles import ExecutionProfileStore, TriggerLockError
     from utils.instance_config import resolve_instance_settings
     from utils.gitlab_pipeline import (
         GitLabPipelinePlan,
@@ -30,7 +30,7 @@ except ModuleNotFoundError:  # pragma: no cover - supports python -m result_serv
     from result_server.utils.budget_profile_binding import build_bound_profile_plan, build_profile_execution_plan, has_budget_binding, require_budget_pipeline_capability
     from result_server.utils.budget_registry import RegistryError
     from result_server.utils.encrypted_sqlite import EncryptedDatabaseError
-    from result_server.utils.execution_profiles import ExecutionProfileStore
+    from result_server.utils.execution_profiles import ExecutionProfileStore, TriggerLockError
     from result_server.utils.instance_config import resolve_instance_settings
     from result_server.utils.gitlab_pipeline import (
         GitLabPipelinePlan,
@@ -733,17 +733,22 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as error:
             parser.error(str(error))
 
-    evaluations = run_triggers(
-        db_path=db_path,
-        dry_run=not args.submit,
-        result_server_url=args.result_server_url,
-        record_observations=args.record_observations,
-        submit=args.submit,
-        use_lock=not args.no_lock,
-        lock_ttl_seconds=args.lock_ttl_seconds,
-        schedule_lookback_minutes=args.schedule_lookback_minutes,
-        routine_log_interval_minutes=args.routine_log_interval_minutes,
-    )
+    try:
+        evaluations = run_triggers(
+            db_path=db_path,
+            dry_run=not args.submit,
+            result_server_url=args.result_server_url,
+            record_observations=args.record_observations,
+            submit=args.submit,
+            use_lock=not args.no_lock,
+            lock_ttl_seconds=args.lock_ttl_seconds,
+            schedule_lookback_minutes=args.schedule_lookback_minutes,
+            routine_log_interval_minutes=args.routine_log_interval_minutes,
+        )
+    except TriggerLockError as error:
+        print(json.dumps(dict(event="trigger_lock_failed", stage=error.stage, reason=error.reason,
+                              elapsed_ms=error.elapsed_ms)), file=sys.stderr, flush=True)
+        return 1
     print(json.dumps([_evaluation_to_dict(item) for item in evaluations], indent=2, sort_keys=True))
     return 1 if any(item.errors for item in evaluations) else 0
 
